@@ -8,13 +8,12 @@ import { Link, goBack, restorePendingScroll, useDocumentMeta } from '../lib/rout
 import { useChildListings, useListingBySlug, useParentListing, usePublishedListings } from '../lib/listings';
 import { displayTitle, listingSpecs, priceLabel } from '../lib/significance';
 import { isTopLevel, linkedUnit, unitPageMap, withParent } from '../lib/hierarchy';
-import { listingPhotos } from '../lib/media';
+import { listingOverviewVisuals, listingPhotos, overviewVisualsToMediaImages } from '../lib/media';
 import { publicSectionId, SECTION_META, visibleSections } from '../lib/sections';
 import { Unit } from '../types/listing';
 
 import { PropertyGallery } from '../components/property/PropertyGallery';
 import { PropertyHeader } from '../components/property/PropertyHeader';
-import { ProjectVideoSection } from '../components/property/ProjectVideoSection';
 import { PropertyOverview } from '../components/property/PropertyOverview';
 import { PageSection } from '../components/property/PageSection';
 import { ListingSectionView } from '../components/property/ListingSectionView';
@@ -31,7 +30,7 @@ import logoImg from '../assets/logo.png';
 
 gsap.registerPlugin(ScrollTrigger);
 
-type Viewer = { kind: 'photos' | 'plans' | 'satellite'; index: number } | null;
+type Viewer = { kind: 'photos' | 'overview'; index: number } | null;
 
 export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const { isAdmin, adminChecking, isPropertySaved, toggleSaveProperty } = useAuth();
@@ -50,6 +49,10 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const initialUnitCode = useMemo(() => new URLSearchParams(window.location.search).get('unit') || undefined, [slug]);
 
   const photos = useMemo(() => (listing ? listingPhotos(listing) : []), [listing]);
+  const overviewVisualImages = useMemo(
+    () => (listing ? overviewVisualsToMediaImages(listingOverviewVisuals(listing)) : []),
+    [listing]
+  );
   const specs = useMemo(() => (listing ? listingSpecs(listing, ownUnit?.code) : { primary: [], details: [] }), [listing, ownUnit?.code]);
   const sections = useMemo(() => (listing ? visibleSections(listing).filter((s) => s.type !== 'video') : []), [listing]);
 
@@ -66,10 +69,6 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
     return '';
   }, [listing, family, published]);
 
-  const listingWithVideo = useMemo(
-    () => (listing && effectiveVideoUrl && !listing.media.videoUrl?.trim() ? { ...listing, media: { ...listing.media, videoUrl: effectiveVideoUrl } } : listing),
-    [listing, effectiveVideoUrl]
-  );
   const hasVideo = !!effectiveVideoUrl;
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -121,19 +120,18 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
 
   /* Navigation items list */
   const hasUnits = listing?.kind === 'project' && listing.units.length > 0;
-  const hasOverview = !!listing?.summary.trim() || specs.details.length > 0;
+  const hasOverview = hasVideo || !!listing?.summary.trim() || specs.details.length > 0 || overviewVisualImages.length > 0;
 
   const navItems = useMemo<[string, string][]>(() => {
     if (!listing) return [];
     return [
-      ...(hasVideo ? ([['video', SECTION_META.video.navLabel]] as [string, string][]) : []),
       ...(hasOverview ? ([['overview', 'Overview']] as [string, string][]) : []),
       ...(hasUnits ? ([['plan', 'Units']] as [string, string][]) : []),
       ...(parentProject ? ([['building', 'Project']] as [string, string][]) : []),
       ...sections.map((s): [string, string] => [publicSectionId(s), s.type === 'custom' ? s.title : SECTION_META[s.type].navLabel]),
       ['inquiry', 'Enquire'],
     ];
-  }, [listing, hasVideo, hasOverview, hasUnits, parentProject, sections]);
+  }, [listing, hasOverview, hasUnits, parentProject, sections]);
 
   /* Reading Progress listener */
   useEffect(() => {
@@ -227,11 +225,9 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const isDraft = listing.publish !== 'published';
   const saved = isPropertySaved(listing.id);
   const related = published.filter((l) => isTopLevel(l) && l.slug !== listing.slug && l.id !== parentId).slice(0, 3);
-  const floorPlans = listing.media.floorPlans;
-  const sectionTypes = new Set(sections.map((s) => s.type));
 
   return (
-    <div ref={rootRef} className="min-h-screen bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]">
+    <div ref={rootRef} className="min-h-screen w-full overflow-x-clip bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]">
       {/* Top Reading Progress Bar */}
       <div
         className={`fixed ${
@@ -293,7 +289,6 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
             photos={photos}
             title={displayTitle(listing)}
             onOpen={(index) => setViewer({ kind: 'photos', index })}
-            onFloorPlans={sectionTypes.has('floorPlans') ? () => scrollTo('floorPlans') : undefined}
             onVideo={hasVideo ? () => scrollTo('video') : undefined}
             paused={viewer !== null}
           />
@@ -306,9 +301,12 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
                 <ContactCard listing={listing} onEnquire={() => scrollTo('inquiry')} />
               </div>
 
-              {hasVideo && listingWithVideo && <ProjectVideoSection listing={listingWithVideo} />}
-
-              <PropertyOverview summary={listing.summary} details={specs.details} />
+              <PropertyOverview
+                listing={listing}
+                details={specs.details}
+                videoUrl={effectiveVideoUrl}
+                onOpenVisual={(index) => setViewer({ kind: 'overview', index })}
+              />
 
               {hasUnits && (
                 <PageSection id="plan" title="Available Units">
@@ -319,13 +317,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
               {parentProject && <ProjectLink project={parentProject} unit={ownUnit} unitPages={unitPages} currentId={listing.id} />}
 
               {sections.map((s) => (
-                <ListingSectionView
-                  key={s.id}
-                  listing={listing}
-                  section={s}
-                  onOpenPlan={(index) => setViewer({ kind: 'plans', index })}
-                  onOpenSatellite={() => setViewer({ kind: 'satellite', index: 0 })}
-                />
+                <ListingSectionView key={s.id} listing={listing} section={s} />
               ))}
             </div>
 
@@ -372,14 +364,11 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
       {viewer?.kind === 'photos' && photos.length > 0 && (
         <Lightbox images={photos} index={viewer.index} onIndex={(index) => setViewer({ kind: 'photos', index })} onClose={() => setViewer(null)} />
       )}
-      {viewer?.kind === 'plans' && floorPlans.length > 0 && (
-        <Lightbox images={floorPlans} index={viewer.index} onIndex={(index) => setViewer({ kind: 'plans', index })} onClose={() => setViewer(null)} />
-      )}
-      {viewer?.kind === 'satellite' && listing.media.satelliteImage?.url && (
+      {viewer?.kind === 'overview' && overviewVisualImages.length > 0 && (
         <Lightbox
-          images={[listing.media.satelliteImage]}
-          index={0}
-          onIndex={() => {}}
+          images={overviewVisualImages}
+          index={viewer.index}
+          onIndex={(index) => setViewer({ kind: 'overview', index })}
           onClose={() => setViewer(null)}
         />
       )}

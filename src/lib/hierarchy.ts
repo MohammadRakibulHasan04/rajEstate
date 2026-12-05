@@ -10,6 +10,7 @@
 ------------------------------------------------------------------- */
 import { Listing, Unit, defaultSectionsForNew } from '../types/listing';
 import { slugify } from './format';
+import { generatePropertyId } from './propertyId';
 
 /** The project's unit row this apartment is linked to, if any. */
 export function linkedUnit(child: Listing, parent: Listing | null | undefined): Unit | undefined {
@@ -66,11 +67,13 @@ export function withParent(child: Listing, parent: Listing | null | undefined): 
     contact: child.contact.phone?.trim() || child.contact.name?.trim() ? child.contact : parent.contact,
     amenities: child.amenities.length ? child.amenities : parent.amenities,
     nearby: child.nearby.length ? child.nearby : parent.nearby,
+    verification: child.verification.length ? child.verification : parent.verification,
     media: {
       ...child.media,
       hero: child.media.hero.url ? child.media.hero : parent.media.hero,
-      floorPlans: child.media.floorPlans.length ? child.media.floorPlans : unitPlan,
+      floorPlans: child.media.floorPlans.length ? child.media.floorPlans : unitPlan.length ? unitPlan : parent.media.floorPlans,
       satelliteImage: child.media.satelliteImage?.url ? child.media.satelliteImage : parent.media.satelliteImage,
+      overviewVisuals: child.media.overviewVisuals?.length ? child.media.overviewVisuals : parent.media.overviewVisuals,
       videoUrl: child.media.videoUrl || parent.media.videoUrl,
     },
   };
@@ -96,6 +99,7 @@ export function draftFromUnit(project: Listing, unit: Unit, uid: string): Listin
   const now = new Date().toISOString();
   return {
     id: '',
+    propertyId: generatePropertyId(),
     slug: `${project.slug}-${slugify(unit.code)}`.slice(0, 80).replace(/-+$/, ''),
     kind: 'single',
     parent: { id: project.id, unitId: unit.id },
@@ -113,6 +117,7 @@ export function draftFromUnit(project: Listing, unit: Unit, uid: string): Listin
     media: { hero: { url: '' }, gallery: [], floorPlans: [] },
     nearby: [],
     amenities: [],
+    verification: [],
     sections: project.sections ? project.sections.filter((s) => s.type !== 'custom') : defaultSectionsForNew(),
     trust: { developer: '', milestones: [] },
     contact: { phone: '' },

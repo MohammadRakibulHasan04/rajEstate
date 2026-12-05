@@ -26,12 +26,6 @@ export const SECTION_META: Record<BuiltInSectionType, SectionMeta> = {
     navLabel: 'Specifications',
     description: 'Finishes, fittings and any detail not covered by the core specs.',
   },
-  floorPlans: { label: 'Floor Plans', navLabel: 'Floor Plans', description: 'Dimensioned layout drawings.' },
-  satellite: {
-    label: 'Satellite Image',
-    navLabel: 'Satellite',
-    description: 'Satellite or aerial view showing the property footprint and surrounding context.',
-  },
   amenities: { label: 'সুযোগ-সুবিধা', navLabel: 'সুযোগ-সুবিধা', description: 'ভবন ও ফ্ল্যাটের সকল অভ্যন্তরীণ ও নাগরিক সুযোগ-সুবিধা।' },
   location: {
     label: 'Location & Nearby',
@@ -39,6 +33,11 @@ export const SECTION_META: Record<BuiltInSectionType, SectionMeta> = {
     description: 'Map and travel times to schools, hospitals, markets and transit.',
   },
   legal: { label: 'Legal & Approvals', navLabel: 'Legal', description: 'Developer, RAJUK approval and land title.' },
+  verification: {
+    label: 'Verification',
+    navLabel: 'Verification',
+    description: 'On-site inspection, seller identity and due-diligence verification checklist.',
+  },
   progress: { label: 'Construction Progress', navLabel: 'Progress', description: 'Milestone timeline for ongoing projects.' },
   video: {
     label: 'Project Overview Video',
@@ -89,7 +88,7 @@ export function normalizeSections(raw: unknown): ListingSection[] {
 
   for (const type of BUILT_IN_SECTION_TYPES) {
     if (!seen.has(type)) {
-      if (type === 'satellite') {
+      if (type === 'verification') {
         out.push({ id: type, type, enabled: true });
       } else {
         out.push({ id: type, type, enabled: false });
@@ -109,16 +108,14 @@ export function sectionHasContent(l: Listing, s: ListingSection): boolean {
   switch (s.type) {
     case 'specifications':
       return customFacts(l).length > 0;
-    case 'floorPlans':
-      return l.media.floorPlans.some((p) => isImageUrl(p.url));
-    case 'satellite':
-      return isImageUrl(l.media.satelliteImage?.url);
     case 'amenities':
       return l.amenities.some((a) => a.label.trim());
     case 'location':
       return l.nearby.some((p) => p.name.trim()) || isSafeHttpUrl(l.location.mapEmbedUrl);
     case 'legal':
       return !!(l.trust.developer?.trim() || l.trust.rajukApproval?.trim() || l.trust.landTitle?.trim());
+    case 'verification':
+      return (l.verification ?? []).some((v) => v.label.trim());
     case 'progress':
       return l.trust.milestones.some((m) => m.label.trim());
     case 'video':

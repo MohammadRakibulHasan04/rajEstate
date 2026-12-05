@@ -167,7 +167,7 @@ function AppContent() {
   return (
     <div
       ref={mainRef}
-      className="min-h-screen bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]"
+      className="min-h-screen w-full overflow-x-clip bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]"
     >
       {!introDone && (
         <Preloader

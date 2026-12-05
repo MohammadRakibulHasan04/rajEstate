@@ -35,6 +35,7 @@ import {
 } from '../../lib/listings';
 import { validateListing } from '../../lib/listingValidation';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../../lib/significance';
+import { displayPropertyId, isValidPropertyId } from '../../lib/propertyId';
 import { scoreListing } from '../../lib/completeness';
 import { linkedUnit, withParent } from '../../lib/hierarchy';
 import { useAuth } from '../../context/AuthContext';
@@ -89,7 +90,8 @@ export const ManageDashboard: React.FC = () => {
       const matchTitle = eff.title.toLowerCase().includes(q) || displayTitle(eff).toLowerCase().includes(q);
       const matchArea = eff.location.area.toLowerCase().includes(q) || eff.location.address.toLowerCase().includes(q);
       const matchDev = eff.trust.developer.toLowerCase().includes(q);
-      if (!matchTitle && !matchArea && !matchDev) return false;
+      const matchPropertyId = displayPropertyId(l).toLowerCase().includes(q);
+      if (!matchTitle && !matchArea && !matchDev && !matchPropertyId) return false;
     }
     return true;
   });
@@ -472,6 +474,14 @@ export const ManageDashboard: React.FC = () => {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#5C5346] mt-2">
+                            {displayPropertyId(listing) && (
+                              <>
+                                <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#181512]/10 text-[11px] font-mono text-[#181512] select-all">
+                                  {displayPropertyId(listing)}
+                                </span>
+                                <span>·</span>
+                              </>
+                            )}
                             <span>{effective.location.area || effective.location.city}</span>
                             <span>·</span>
                             <span lang="bn" className="font-nakkhatra text-sm text-gradient-gold font-normal tracking-normal">
@@ -644,6 +654,11 @@ export const ManageDashboard: React.FC = () => {
                           </div>
                           <div className="text-xs font-mono text-[#9A6B3B] mt-1">
                             Concerning: {inq.propertyTitle}
+                            {inq.propertyId && isValidPropertyId(inq.propertyId) && (
+                              <span className="ml-2 px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#181512]/10 text-[10.5px] text-[#181512]">
+                                {inq.propertyId}
+                              </span>
+                            )}
                           </div>
                         </div>
 

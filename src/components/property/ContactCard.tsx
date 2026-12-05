@@ -1,8 +1,9 @@
-import React from 'react';
-import { Clock, Mail, MapPin, MessageCircle, Phone, UserRound } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Check, Clock, Copy, Mail, MapPin, MessageCircle, Phone, UserRound } from 'lucide-react';
 import { Listing } from '../../types/listing';
 import { displayTitle, hasCustomName, isPriceAsTitle, unitStats } from '../../lib/significance';
 import { hasAnyContact, mailHref, telHref, waHref } from '../../lib/contact';
+import { displayPropertyId } from '../../lib/propertyId';
 
 interface Props {
   listing: Listing;
@@ -19,12 +20,43 @@ const initials = (name: string) =>
 
 /** Contact card sticky beside the content on desktop. */
 export const ContactCard: React.FC<Props> = ({ listing, onEnquire }) => {
+  const [copiedId, setCopiedId] = useState(false);
+  const propertyId = displayPropertyId(listing);
   const c = listing.contact;
   const stats = listing.kind === 'project' ? unitStats(listing) : null;
   const whatsapp = c.whatsapp?.trim() || '';
   const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
   const labelForMsg = isPriceAsTitle(listing) && hasCustomName(listing) ? `${listing.title} (${displayTitle(listing)})` : displayTitle(listing);
   const waText = `Hello, I'm interested in ${labelForMsg}. ${pageUrl}`;
+
+  const handleCopyId = useCallback(async () => {
+    if (!propertyId) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(propertyId);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = propertyId;
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        textarea.style.top = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch (err) {
+        console.error('Failed to copy property ID:', err);
+        return;
+      }
+    }
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
+  }, [propertyId]);
 
   return (
     <div className="panel p-6 sm:p-7 space-y-6" id="contact-card">
@@ -38,6 +70,36 @@ export const ContactCard: React.FC<Props> = ({ listing, onEnquire }) => {
         {stats && stats.total > 0 && (
           <div className="mt-1.5 text-xs font-mono text-[#786F63]">
             {stats.available} of {stats.total} units available
+          </div>
+        )}
+
+        {propertyId && (
+          <div className="mt-3.5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FAF7F2] border border-[#181512]/[0.08]">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#786F63] shrink-0">
+                ID:
+              </span>
+              <span className="font-mono text-xs font-medium text-[#181512] truncate select-all">
+                {propertyId}
+              </span>
+            </div>
+            <button
+              type="button"
+              id="card-copy-id"
+              onClick={handleCopyId}
+              className="inline-flex items-center gap-1 p-1 sm:px-1.5 rounded-md hover:bg-[#181512]/[0.06] text-[#6E6559] hover:text-[#9A6B3B] transition-colors cursor-pointer shrink-0"
+              title={copiedId ? 'Property ID copied to clipboard' : 'Copy Property ID'}
+              aria-label={copiedId ? 'Property ID copied to clipboard' : 'Copy Property ID'}
+            >
+              {copiedId ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#9A6B3B]" />
+                  <span className="text-[10px] font-mono text-[#9A6B3B] font-medium">Copied</span>
+                </>
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
           </div>
         )}
       </div>

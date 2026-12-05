@@ -15,6 +15,7 @@ const NOW = '2026-10-24T00:00:00.000Z';
 
 export const BARAKAH: Listing = {
   id: 'seed-barakah',
+  propertyId: 'JNP482915',
   slug: 'the-barakah-residence',
   kind: 'single',
   category: 'apartment',
@@ -68,17 +69,34 @@ export const BARAKAH: Listing = {
       { url: `${B}/bottom-top.jpg`, room: 'Exterior', caption: 'Facade' },
       { url: `${B}/main-gate.jpg`, room: 'Exterior', caption: 'Main gate' },
     ],
-    floorPlans: [{ url: `${B}/floor-plan.jpg`, caption: 'Typical floor · 3 bed / 3 bath' }],
+    floorPlans: [{ url: `${B}/floor-plan.jpg`, caption: 'Typical floor · 3 bed / 3 bath · 1,850 sq ft' }],
+    satelliteImage: {
+      url: `${B}/satellite-view.jpg`,
+      caption: 'বসুন্ধরা আবাসিক এলাকায় ভবনের স্যাটেলাইট ভিউ, প্রশস্ত সংযোগ সড়ক ও সবুজ পরিপার্শ্ব',
+    },
+    overviewVisuals: [
+      {
+        id: 'barakah-ov-floorplan',
+        title: 'Floor Plan',
+        url: `${B}/floor-plan.jpg`,
+        caption: 'Typical floor · 3 bed / 3 bath · 1,850 sq ft',
+      },
+      {
+        id: 'barakah-ov-satellite',
+        title: 'Satellite Image',
+        url: `${B}/satellite-view.jpg`,
+        caption: 'বসুন্ধরা আবাসিক এলাকায় ভবনের স্যাটেলাইট ভিউ ও আশেপাশের সংযোগ সড়ক',
+      },
+    ],
   },
 
   sections: [
     { id: 'video', type: 'video', enabled: true },
     { id: 'specifications', type: 'specifications', enabled: true },
-    { id: 'floorPlans', type: 'floorPlans', enabled: true },
-    { id: 'satellite', type: 'satellite', enabled: true },
     { id: 'amenities', type: 'amenities', enabled: true },
     { id: 'location', type: 'location', enabled: true },
     { id: 'legal', type: 'legal', enabled: true },
+    { id: 'verification', type: 'verification', enabled: true },
     { id: 'progress', type: 'progress', enabled: false },
   ],
 
@@ -101,6 +119,13 @@ export const BARAKAH: Listing = {
     { label: 'সিসিটিভি', icon: 'cctv' },
     { label: 'অগ্নি নির্বাপক ব্যবস্থা', icon: 'fire-safety' },
     { label: 'রুফটপ গার্ডেন', icon: 'rooftop-garden' },
+  ],
+
+  verification: [
+    { id: 'ver-site-visited', label: 'Site Visited', checked: true, note: 'Physically visited and inspected on site by our team', date: '2026-10-18' },
+    { id: 'ver-seller-identity', label: 'Seller Identity', checked: true, note: 'Seller identity and ownership credentials verified', date: '2026-10-18' },
+    { id: 'ver-ownership-docs', label: 'Ownership Documents', checked: true, note: 'Deed and mutation records reviewed' },
+    { id: 'ver-measurement', label: 'Physical Measurement', checked: true, note: '1,850 sq ft layout and south-east orientation confirmed' },
   ],
 
   trust: {
@@ -160,6 +185,7 @@ function demoUnits(): Unit[] {
 export const DEMO_PROJECT: Listing = {
   ...BARAKAH,
   id: 'seed-demo-project',
+  propertyId: 'JNP617340',
   slug: 'nirob-heights-demo',
   kind: 'project',
   publish: 'draft',
@@ -175,12 +201,11 @@ export const DEMO_PROJECT: Listing = {
   units: demoUnits(),
   sections: [
     { id: 'video', type: 'video', enabled: true },
-    { id: 'floorPlans', type: 'floorPlans', enabled: true },
-    { id: 'satellite', type: 'satellite', enabled: true },
     { id: 'amenities', type: 'amenities', enabled: true },
     { id: 'location', type: 'location', enabled: true },
     { id: 'progress', type: 'progress', enabled: true },
     { id: 'legal', type: 'legal', enabled: true },
+    { id: 'verification', type: 'verification', enabled: true },
     {
       id: 'custom-payment-plan',
       type: 'custom',
@@ -212,6 +237,7 @@ export const DEMO_PROJECT: Listing = {
  */
 export const DEMO_UNIT_7A: Listing = {
   id: 'seed-demo-unit-7a',
+  propertyId: 'JNP739524',
   slug: 'nirob-heights-demo-7a',
   kind: 'single',
   parent: { id: DEMO_PROJECT.id, unitId: 'u-7A' },
@@ -234,13 +260,13 @@ export const DEMO_UNIT_7A: Listing = {
   },
   nearby: [],
   amenities: [],
+  verification: [],
   sections: [
     { id: 'video', type: 'video', enabled: true },
-    { id: 'floorPlans', type: 'floorPlans', enabled: true },
-    { id: 'satellite', type: 'satellite', enabled: true },
     { id: 'amenities', type: 'amenities', enabled: true },
     { id: 'location', type: 'location', enabled: true },
     { id: 'legal', type: 'legal', enabled: true },
+    { id: 'verification', type: 'verification', enabled: true },
   ],
   trust: { developer: '', milestones: [] },
   contact: { phone: '' },

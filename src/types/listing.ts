@@ -1,3 +1,5 @@
+import { generatePropertyId } from '../lib/propertyId';
+
 /* ------------------------------------------------------------------
    LISTING MODEL
    A listing is either a single property (one flat / house / plot) or a
@@ -47,6 +49,16 @@ export interface MediaImage {
   caption?: string;
   captionBn?: string;
   room?: string;
+}
+
+export interface OverviewVisual {
+  id: string;
+  /** Heading shown at the top of the visual frame (e.g. "Floor Plan", "Satellite Image"). */
+  title: string;
+  /** Static image URL or /public path. */
+  url: string;
+  /** Optional short caption shown beneath the photo frame. */
+  caption?: string;
 }
 
 /** @deprecated Editorial chapters are no longer edited or displayed. Kept only so legacy documents still type-check. */
@@ -104,6 +116,18 @@ export interface Milestone {
   done: boolean;
 }
 
+export interface VerificationEvent {
+  id: string;
+  /** Verification event label, e.g. "Site Visited", "Seller Identity". */
+  label: string;
+  /** Whether this verification event is checked / verified. */
+  checked: boolean;
+  /** Optional short note or remark. */
+  note?: string;
+  /** Optional date (YYYY-MM-DD). */
+  date?: string;
+}
+
 export interface CoreSpecs {
   sizeSqft?: number;
   beds?: number;
@@ -152,7 +176,7 @@ export interface ListingContact {
 /* ── Page sections ─────────────────────────────────────────────── */
 
 /** Optional, admin-controlled blocks of the public detail page. */
-export type BuiltInSectionType = 'specifications' | 'floorPlans' | 'satellite' | 'amenities' | 'location' | 'legal' | 'progress' | 'video';
+export type BuiltInSectionType = 'specifications' | 'amenities' | 'location' | 'legal' | 'verification' | 'progress' | 'video';
 
 export interface BuiltInSection {
   id: BuiltInSectionType;
@@ -176,6 +200,8 @@ export type ListingSection = BuiltInSection | CustomSection;
 
 export interface Listing {
   id: string;
+  /** Human-readable unique property reference code, e.g. "JNP482915" (3 letters + 6 digits 100000–900000). */
+  propertyId?: string;
   slug: string;
   kind: ListingKind;
   /** Set when this listing is one home inside a multi-unit project. */
@@ -224,6 +250,7 @@ export interface Listing {
     gallery: MediaImage[];
     floorPlans: MediaImage[];
     satelliteImage?: MediaImage;
+    overviewVisuals?: OverviewVisual[];
     videoUrl?: string;
   };
 
@@ -231,6 +258,7 @@ export interface Listing {
   chapters?: StoryChapter[];
   nearby: NearbyPlace[];
   amenities: AmenityItem[];
+  verification: VerificationEvent[];
 
   /** Order and visibility of optional page sections. Resolve with `resolveSections()`. */
   sections?: ListingSection[];
@@ -282,17 +310,16 @@ export const NEARBY_LABELS: Record<NearbyType, string> = {
 /** Canonical order of the optional page sections. */
 export const BUILT_IN_SECTION_TYPES: BuiltInSectionType[] = [
   'specifications',
-  'floorPlans',
-  'satellite',
   'amenities',
   'location',
   'legal',
+  'verification',
   'progress',
   'video',
 ];
 
 /** Sections switched on for a brand-new listing. The rest can be added from the editor. */
-const NEW_LISTING_SECTIONS: ReadonlySet<BuiltInSectionType> = new Set(['video', 'floorPlans', 'satellite', 'amenities', 'location', 'legal']);
+const NEW_LISTING_SECTIONS: ReadonlySet<BuiltInSectionType> = new Set(['video', 'amenities', 'location', 'legal', 'verification']);
 
 export function defaultSectionsForNew(): ListingSection[] {
   return BUILT_IN_SECTION_TYPES.map((type) => ({ id: type, type, enabled: NEW_LISTING_SECTIONS.has(type) }));
@@ -302,6 +329,7 @@ export function emptyListing(uid = ''): Listing {
   const now = new Date().toISOString();
   return {
     id: '',
+    propertyId: generatePropertyId(),
     slug: '',
     kind: 'single',
     category: 'apartment',
@@ -316,9 +344,10 @@ export function emptyListing(uid = ''): Listing {
     core: {},
     facts: [],
     units: [],
-    media: { hero: { url: '' }, gallery: [], floorPlans: [] },
+    media: { hero: { url: '' }, gallery: [], floorPlans: [], overviewVisuals: [] },
     nearby: [],
     amenities: [],
+    verification: [],
     sections: defaultSectionsForNew(),
     trust: { developer: '', milestones: [] },
     contact: { phone: '' },

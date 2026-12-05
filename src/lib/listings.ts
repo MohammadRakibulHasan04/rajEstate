@@ -16,7 +16,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import { Fact, Listing, MediaImage, PublishState, Unit } from '../types/listing';
+import { Fact, Listing, MediaImage, OverviewVisual, PublishState, Unit, VerificationEvent } from '../types/listing';
 import { normalizeAmenities } from './amenities';
 import { SEED_LISTINGS } from '../data/seedListings';
 import { TourInquiry } from '../types/property';
@@ -24,6 +24,7 @@ import { draftFromUnit } from './hierarchy';
 import { normalizeContact } from './contact';
 import { normalizeSections } from './sections';
 import { customFacts, fallbackListingName } from './significance';
+import { fallbackPropertyId, generatePropertyId, isValidPropertyId, normalizePropertyId } from './propertyId';
 
 const COL = 'listings';
 
@@ -56,6 +57,48 @@ function normalizeUnit(u: Partial<Unit>, fallbackBalconies?: number): Unit {
   };
 }
 
+export function normalizeVerification(raw: unknown): VerificationEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: VerificationEvent[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const v = item as Record<string, unknown>;
+    const label = typeof v.label === 'string' ? v.label : '';
+    const note = typeof v.note === 'string' ? v.note : '';
+    const date = typeof v.date === 'string' ? v.date : '';
+    const id = typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `ver-${idx + 1}`;
+    out.push({
+      id,
+      label,
+      checked: Boolean(v.checked),
+      ...(note.trim() ? { note: note.trim() } : {}),
+      ...(date.trim() ? { date: date.trim() } : {}),
+    });
+  });
+  return out;
+}
+
+export function normalizeOverviewVisuals(raw: unknown): OverviewVisual[] {
+  if (!Array.isArray(raw)) return [];
+  const out: OverviewVisual[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const v = item as Record<string, unknown>;
+    const title = typeof v.title === 'string' ? v.title.trim() : '';
+    const url = typeof v.url === 'string' ? v.url.trim() : '';
+    const caption = typeof v.caption === 'string' ? v.caption.trim() : '';
+    const id = typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `ov-${idx + 1}`;
+    if (!title && !url) return;
+    out.push({
+      id,
+      title,
+      url,
+      ...(caption ? { caption } : {}),
+    });
+  });
+  return out;
+}
+
 function fromDoc(id: string, data: Record<string, unknown>): Listing {
   const l = data as unknown as Listing;
   const rawContact = normalizeContact(l.contact);
@@ -70,9 +113,14 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
         description: l.seo.description ? l.seo.description.replace(/\bwith AURA\b/gi, 'with Jonopod Properties') : l.seo.description,
       }
     : undefined;
+  const propertyId =
+    typeof l.propertyId === 'string' && l.propertyId.trim()
+      ? normalizePropertyId(l.propertyId)
+      : fallbackPropertyId(id);
   return {
     ...l,
     id,
+    propertyId,
     title: typeof l.title === 'string' ? l.title : '',
     titleMode: l.titleMode === 'price' ? 'price' : 'name',
     summary: typeof l.summary === 'string' ? l.summary : '',
@@ -81,12 +129,16 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
     chapters: Array.isArray(l.chapters) ? l.chapters : [],
     nearby: Array.isArray(l.nearby) ? l.nearby : [],
     amenities: normalizeAmenities(l.amenities),
+    verification: normalizeVerification(l.verification),
     sections: normalizeSections(l.sections),
     media: {
       hero: l.media?.hero || { url: '' },
       gallery: Array.isArray(l.media?.gallery) ? l.media.gallery : [],
       floorPlans: Array.isArray(l.media?.floorPlans) ? l.media.floorPlans : [],
       ...(l.media?.satelliteImage?.url ? { satelliteImage: l.media.satelliteImage } : {}),
+      ...(Array.isArray(l.media?.overviewVisuals) && l.media.overviewVisuals.length
+        ? { overviewVisuals: normalizeOverviewVisuals(l.media.overviewVisuals) }
+        : {}),
       videoUrl: l.media?.videoUrl,
     },
     location: l.location || { area: '', city: 'Dhaka', address: '' },
@@ -119,7 +171,8 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
  * - contact, sections and amenities are trimmed and validated
  */
 export function sanitizeListing(l: Listing): Listing {
-  const { titleBn: _t, taglineBn: _g, chapters, ...rest } = l;
+  const { titleBn: _t, taglineBn: _g, chapters, propertyId: rawPropertyId, ...rest } = l;
+  const normalizedPropertyId = normalizePropertyId(rawPropertyId);
   const stripCaption = ({ captionBn: _c, ...img }: MediaImage): MediaImage => ({ ...img, url: img.url.trim() });
 
   const hero = stripCaption(l.media.hero);
@@ -141,6 +194,7 @@ export function sanitizeListing(l: Listing): Listing {
   const facts: Fact[] = customFacts(l).map((f) => ({ key: f.key, label: f.label.trim(), value: f.value.trim(), tier: 'reference' }));
   const rawSat = l.media.satelliteImage;
   const satelliteImage = rawSat?.url?.trim() ? stripCaption(rawSat) : undefined;
+  const overviewVisuals = normalizeOverviewVisuals(l.media.overviewVisuals).filter((v) => v.url);
 
   const titleMode = l.titleMode === 'price' ? 'price' : 'name';
   const trimmedTitle = l.title.trim();
@@ -148,6 +202,7 @@ export function sanitizeListing(l: Listing): Listing {
 
   return {
     ...rest,
+    ...(normalizedPropertyId ? { propertyId: normalizedPropertyId } : {}),
     title: resolvedTitle,
     titleMode,
     summary: l.summary.trim(),
@@ -165,10 +220,19 @@ export function sanitizeListing(l: Listing): Listing {
       gallery,
       floorPlans: l.media.floorPlans.map(stripCaption).filter((p) => p.url),
       ...(satelliteImage ? { satelliteImage } : {}),
+      ...(overviewVisuals.length ? { overviewVisuals } : {}),
       ...(l.media.videoUrl?.trim() ? { videoUrl: l.media.videoUrl.trim() } : {}),
     },
     nearby: l.nearby.filter((p) => p.name.trim()),
     amenities: normalizeAmenities(l.amenities).filter((a) => a.label.trim()),
+    verification: normalizeVerification(l.verification)
+      .map((v) => ({
+        ...v,
+        label: v.label.trim(),
+        ...(v.note?.trim() ? { note: v.note.trim() } : {}),
+        ...(v.date?.trim() ? { date: v.date.trim() } : {}),
+      }))
+      .filter((v) => v.label),
     trust: { ...l.trust, milestones: l.trust.milestones.filter((m) => m.label.trim()) },
     sections: normalizeSections(l.sections),
     contact: normalizeContact(l.contact),
@@ -179,7 +243,7 @@ export const PUBLISHED_SEEDS = SEED_LISTINGS.filter((l) => l.publish === 'publis
 
 /* ── Smart In-Memory + Session Cache ───────────────────────────── */
 
-const SESSION_CACHE_KEY = 'jonopod_listings_cache_v2';
+const SESSION_CACHE_KEY = 'jonopod_listings_cache_v3';
 
 interface ListingsCache {
   published: { listings: Listing[]; fromSeed: boolean } | null;
@@ -433,6 +497,21 @@ export function useAllListings(enabled: boolean) {
       collection(db, COL),
       (snap) => {
         const docs = snap.docs.map((d) => fromDoc(d.id, d.data()));
+        // Backfill missing propertyId fields on legacy Firestore documents for admins.
+        for (const d of snap.docs) {
+          const rawPid = d.data()?.propertyId;
+          if (typeof rawPid === 'string' && isValidPropertyId(rawPid)) continue;
+          if (backfilledPropertyIds.has(d.id)) continue;
+          backfilledPropertyIds.add(d.id);
+          void (async () => {
+            try {
+              const pid = await generateUniquePropertyId(d.id, fallbackPropertyId(d.id));
+              await updateDoc(doc(db, COL, d.id), { propertyId: pid });
+            } catch {
+              // Legacy doc may require full sanitize via Editor save
+            }
+          })();
+        }
         if (docs.length > 0) {
           cache.hasFirestoreData = true;
           for (const [k, v] of cache.byId.entries()) {
@@ -646,6 +725,53 @@ export function useChildListings(parentId: string | undefined, isAdmin: boolean)
 
 /* ── Writes ────────────────────────────────────────────────────── */
 
+const backfilledPropertyIds = new Set<string>();
+const reservedPropertyIds = new Set<string>();
+
+function isPropertyIdInCache(propertyId: string, exceptId?: string): boolean {
+  const normalized = normalizePropertyId(propertyId);
+  if (!normalized) return false;
+  for (const [docId, item] of cache.byId.entries()) {
+    if (docId === exceptId || docId.startsWith('seed-')) continue;
+    if (normalizePropertyId(item.propertyId) === normalized) return true;
+  }
+  return false;
+}
+
+export async function isPropertyIdTaken(propertyId: string, exceptId?: string): Promise<boolean> {
+  const normalized = normalizePropertyId(propertyId);
+  if (!normalized) return false;
+  const snap = await getDocs(query(collection(db, COL), where('propertyId', '==', normalized), limit(2)));
+  return snap.docs.some((d) => d.id !== exceptId);
+}
+
+/**
+ * Generates a random unique readable Property ID (3 letters + 100000–900000),
+ * verifying against both local cache and Firestore.
+ */
+export async function generateUniquePropertyId(exceptId?: string, preferred?: string): Promise<string> {
+  const pref = normalizePropertyId(preferred);
+  if (
+    pref &&
+    isValidPropertyId(pref) &&
+    !reservedPropertyIds.has(pref) &&
+    !isPropertyIdInCache(pref, exceptId) &&
+    !(await isPropertyIdTaken(pref, exceptId))
+  ) {
+    reservedPropertyIds.add(pref);
+    return pref;
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const candidate = generatePropertyId();
+    if (reservedPropertyIds.has(candidate) || isPropertyIdInCache(candidate, exceptId)) continue;
+    if (!(await isPropertyIdTaken(candidate, exceptId))) {
+      reservedPropertyIds.add(candidate);
+      return candidate;
+    }
+  }
+  throw new Error('Could not generate a unique Property ID. Please try again.');
+}
+
 export async function isSlugTaken(slug: string, exceptId?: string): Promise<boolean> {
   const snap = await getDocs(query(collection(db, COL), where('slug', '==', slug), limit(2)));
   return snap.docs.some((d) => d.id !== exceptId);
@@ -656,13 +782,19 @@ export async function saveListing(listing: Listing, uid: string): Promise<string
   const now = new Date().toISOString();
   const prevSlug = listing.id ? cache.byId.get(listing.id)?.slug : undefined;
   const { id, ...rest } = sanitizeListing(listing);
-  const payload = clean({ ...rest, updatedAt: now });
+  const existingDocId = id && !id.startsWith('seed-') ? id : undefined;
+  const requestedPid = normalizePropertyId(rest.propertyId);
+  const propertyId =
+    requestedPid && isValidPropertyId(requestedPid) && !(await isPropertyIdTaken(requestedPid, existingDocId))
+      ? requestedPid
+      : await generateUniquePropertyId(existingDocId);
+  const payload = clean({ ...rest, propertyId, updatedAt: now });
   try {
-    if (id && !id.startsWith('seed-')) {
-      await setDoc(doc(db, COL, id), payload);
-      const updated = fromDoc(id, payload as unknown as Record<string, unknown>);
+    if (existingDocId) {
+      await setDoc(doc(db, COL, existingDocId), payload);
+      const updated = fromDoc(existingDocId, payload as unknown as Record<string, unknown>);
       upsertInCache(updated, prevSlug);
-      return id;
+      return existingDocId;
     }
     const ref = await addDoc(collection(db, COL), { ...payload, createdAt: now, createdBy: uid });
     const created = fromDoc(ref.id, { ...payload, createdAt: now, createdBy: uid } as unknown as Record<string, unknown>);
@@ -672,7 +804,7 @@ export async function saveListing(listing: Listing, uid: string): Promise<string
     upsertInCache(created, prevSlug);
     return ref.id;
   } catch (err) {
-    handleFirestoreError(err, id && !id.startsWith('seed-') ? OperationType.UPDATE : OperationType.CREATE, id && !id.startsWith('seed-') ? `${COL}/${id}` : COL);
+    handleFirestoreError(err, existingDocId ? OperationType.UPDATE : OperationType.CREATE, existingDocId ? `${COL}/${existingDocId}` : COL);
   }
 }
 
@@ -723,7 +855,7 @@ export async function duplicateListing(l: Listing, uid: string): Promise<string>
   while (await isSlugTaken(slug)) slug = `${l.slug}-copy-${n++}`;
   // A unit can only have one page, so a copied apartment keeps the project but not the unit.
   const parent = l.parent ? { id: l.parent.id } : undefined;
-  return saveListing({ ...l, id: '', slug, parent, title: `${l.title} (Copy)`, publish: 'draft', featured: false }, uid);
+  return saveListing({ ...l, id: '', propertyId: '', slug, parent, title: `${l.title} (Copy)`, publish: 'draft', featured: false }, uid);
 }
 
 /** Creates a draft apartment page for one unit of a project. Returns the new id. */

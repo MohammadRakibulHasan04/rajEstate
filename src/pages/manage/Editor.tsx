@@ -1,6 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Archive, ArrowLeft, ArrowUpRight, Building2, Eye, EyeOff, RotateCcw, Send, Save, Trash2 } from 'lucide-react';
 import {
+  AlertTriangle,
+  Archive,
+  ArrowLeft,
+  ArrowUpRight,
+  Building2,
+  Eye,
+  EyeOff,
+  FileText,
+  Heading,
+  MapPin,
+  Phone,
+  RotateCcw,
+  Save,
+  Search,
+  Send,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  BuiltInSectionType,
   CATEGORY_LABELS,
   CONSTRUCTION_LABELS,
   ConstructionState,
@@ -16,9 +36,20 @@ import {
   TitleMode,
   Unit,
 } from '../../types/listing';
-import { saveListing, deleteListing, useListingById, useAllListings, isSlugTaken, createUnitListing } from '../../lib/listings';
+import {
+  createUnitListing,
+  deleteListing,
+  generateUniquePropertyId,
+  isPropertyIdTaken,
+  isSlugTaken,
+  normalizeVerification,
+  saveListing,
+  useAllListings,
+  useListingById,
+} from '../../lib/listings';
 import { draftFromUnit, linkedUnit, unitPageMap, withParent } from '../../lib/hierarchy';
 import { formatBdt, formatBdtRange, formatNumber, fromBnDigits, parseBdtRangeInput, slugify } from '../../lib/format';
+import { normalizePropertyId } from '../../lib/propertyId';
 import {
   displayTitle,
   effectivePrice,
@@ -45,13 +76,26 @@ import {
 import { validateListing } from '../../lib/listingValidation';
 import { useAuth } from '../../context/AuthContext';
 import { Link, navigate } from '../../lib/router';
-import { Field, EditorSection, TextInput, NumberInput, TextArea, Select, Segmented, Toggle, Repeater, useToasts, errorText } from '../../components/manage/fields';
+import {
+  EditorSection,
+  errorText,
+  Field,
+  NumberInput,
+  Repeater,
+  Segmented,
+  Select,
+  TextArea,
+  TextInput,
+  Toggle,
+  useToasts,
+} from '../../components/manage/fields';
 import { UnitsEditor } from '../../components/manage/UnitsEditor';
 import { ScoreMeter } from '../../components/manage/ScoreMeter';
 import { AmenitiesEditor } from '../../components/manage/AmenitiesEditor';
-import { PhotosEditor, FloorPlansEditor, SatelliteImageEditor, VideoEditor } from '../../components/manage/MediaEditors';
+import { OverviewVisualsEditor, PhotosEditor, VideoEditor } from '../../components/manage/MediaEditors';
 import { ContactEditor } from '../../components/manage/ContactEditor';
 import { SpecificationsEditor } from '../../components/manage/SpecificationsEditor';
+import { VerificationEditor } from '../../components/manage/VerificationEditor';
 import { AddSectionMenu, SectionControls } from '../../components/manage/SectionControls';
 
 interface EditorProps {
@@ -59,15 +103,17 @@ interface EditorProps {
   id?: string;
 }
 
-const DRAFT_KEY = 'jonopod_listing_draft_new';
+interface QuickJumpItem {
+  id: string;
+  label: string;
+  group: string;
+  keywords: string;
+  target: string;
+  focusId?: string;
+  enableSectionId?: BuiltInSectionType;
+}
 
-const FIXED_SECTIONS = [
-  { id: 'basics', label: 'Basic Information' },
-  { id: 'location', label: 'Location' },
-  { id: 'specs', label: 'Price & Specifications' },
-  { id: 'media', label: 'Photos' },
-  { id: 'contact', label: 'Contact Information' },
-];
+const DRAFT_KEY = 'jonopod_listing_draft_new';
 
 /** Restores a locally saved draft, discarding anything malformed. */
 function readLocalDraft(uid: string): Listing | null {
@@ -81,12 +127,14 @@ function readLocalDraft(uid: string): Listing | null {
       ...base,
       ...parsed,
       id: '',
+      propertyId: parsed.propertyId || base.propertyId,
       location: { ...base.location, ...parsed.location },
       price: { ...base.price, ...parsed.price },
       media: { ...base.media, ...parsed.media },
       trust: { ...base.trust, ...parsed.trust },
       contact: { ...base.contact, ...parsed.contact },
       amenities: normalizeAmenities(parsed.amenities),
+      verification: normalizeVerification(parsed.verification),
       sections: normalizeSections(parsed.sections ?? base.sections),
     };
   } catch {
@@ -110,6 +158,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const [hasChanges, setHasChanges] = useState(false);
   const [checkIntent, setCheckIntent] = useState<'draft' | 'publish' | null>(null);
   const [activeSection, setActiveSection] = useState('basics');
+  const [fieldQuery, setFieldQuery] = useState('');
 
   const hasChangesRef = useRef(false);
   hasChangesRef.current = hasChanges;
@@ -117,7 +166,10 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   /* ── Derived data ─────────────────────────────────────────────── */
 
   const projects = useMemo(() => allListings.filter((l) => l.kind === 'project' && l.id !== form.id), [allListings, form.id]);
-  const parentProject = useMemo(() => (form.parent?.id ? allListings.find((l) => l.id === form.parent?.id) ?? null : null), [allListings, form.parent?.id]);
+  const parentProject = useMemo(
+    () => (form.parent?.id ? allListings.find((l) => l.id === form.parent?.id) ?? null : null),
+    [allListings, form.parent?.id]
+  );
   const ownUnit = useMemo(() => linkedUnit(form, parentProject), [form, parentProject]);
   const effective = useMemo(() => withParent(form, parentProject), [form, parentProject]);
   const childListings = useMemo(() => (form.id ? allListings.filter((l) => l.parent?.id === form.id) : []), [allListings, form.id]);
@@ -129,6 +181,12 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const sections = useMemo(() => normalizeSections(form.sections).filter((s) => s.type !== 'video'), [form.sections]);
   const enabledSections = useMemo(() => sections.filter((s) => s.enabled), [sections]);
   const issues = useMemo(() => (checkIntent ? validateListing(form, effective, checkIntent) : []), [checkIntent, form, effective]);
+
+  const isProject = form.kind === 'project';
+  const isLand = form.category === 'land';
+  const pageSectionsNum = isProject ? 6 : 5;
+  const publishNum = isProject ? 7 : 6;
+  const totalPhotosCount = (form.media.hero.url.trim() ? 1 : 0) + form.media.gallery.length;
 
   /* ── Initialisation ───────────────────────────────────────────── */
 
@@ -228,7 +286,8 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const updateContact = (patch: Partial<ListingContact>) => edit((p) => ({ ...p, contact: { ...p.contact, ...patch } }));
   const updateMedia = (patch: Partial<Listing['media']>) => edit((p) => ({ ...p, media: { ...p.media, ...patch } }));
   const updateSeo = (patch: Partial<NonNullable<Listing['seo']>>) => edit((p) => ({ ...p, seo: { ...p.seo, ...patch } }));
-  const setSections = (fn: (list: ListingSection[]) => ListingSection[]) => edit((p) => ({ ...p, sections: fn(normalizeSections(p.sections)) }));
+  const setSections = (fn: (list: ListingSection[]) => ListingSection[]) =>
+    edit((p) => ({ ...p, sections: fn(normalizeSections(p.sections)) }));
 
   const currentPriceAmount = form.price.amount > 0 ? form.price.amount : ownUnit?.price || 0;
   const currentMaxPriceAmount = form.price.maxAmount && form.price.maxAmount > 0 ? form.price.maxAmount : 0;
@@ -266,7 +325,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const handleMaxPriceAmountInput = (raw: string) => {
     const digits = fromBnDigits(raw).replace(/[^0-9]/g, '');
     const maxAmount = digits ? Math.max(0, Number(digits)) : 0;
-    const amount = currentPriceAmount;
+    const amount = isProject ? form.price.amount : currentPriceAmount;
     update('price', {
       ...form.price,
       amount,
@@ -307,27 +366,168 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const specFacts = form.facts.filter((f) => !isCoreFact(f));
   const setSpecFacts = (facts: Fact[]) => update('facts', facts);
 
-  const scrollTo = useCallback((sectionId: string) => {
+  const scrollTo = useCallback((sectionId: string, focusId?: string) => {
     setActiveSection(sectionId);
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (focusId) {
+      setTimeout(() => {
+        const input = document.getElementById(focusId);
+        if (input && 'focus' in input) {
+          (input as HTMLElement).focus({ preventScroll: true });
+        }
+      }, 320);
+    }
   }, []);
 
-  // Highlight the section currently in view.
-  const navIds = useMemo(() => ['basics', 'project-video', ...FIXED_SECTIONS.slice(1).map((s) => s.id), 'page-sections', ...enabledSections.map(editorSectionId), 'publish'], [enabledSections]);
+  /* ── Quick Field Finder & Scroll Spy ──────────────────────────── */
+
+  const navOrder = useMemo(
+    () => [
+      'basics',
+      'contact',
+      'media',
+      'header-title',
+      'location',
+      'specs',
+      'project-video',
+      'overview-description',
+      'overview-details',
+      'overview-visuals',
+      ...(isProject ? ['units'] : []),
+      'page-sections',
+      ...enabledSections.map(editorSectionId),
+      'publish',
+    ],
+    [isProject, enabledSections]
+  );
+
+  // Highlight the section or sub-section currently in view.
   useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActiveSection(top.target.id);
+    const onScroll = () => {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll > 0 && window.scrollY >= maxScroll - 100) {
+        setActiveSection(navOrder[navOrder.length - 1]);
+        return;
+      }
+      let current = navOrder[0];
+      for (const nid of navOrder) {
+        const el = document.getElementById(nid);
+        if (el && el.getBoundingClientRect().top <= 170) {
+          current = nid;
+        }
+      }
+      setActiveSection(current);
+    };
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [navOrder]);
+
+  const quickJumpItems = useMemo<QuickJumpItem[]>(() => {
+    const enabledSet = new Set(enabledSections.map((s) => s.id));
+    const list: QuickJumpItem[] = [
+      { id: 'q-type', label: 'Listing Type, Category & Status', group: '01 · Basic Info', keywords: 'kind single project apartment duplex house land commercial ready ongoing upcoming status', target: 'basics', focusId: 'category' },
+      ...(isProject
+        ? []
+        : [{ id: 'q-parent', label: 'Project Link & Unit Sync', group: '01 · Basic Info', keywords: 'parent project unit link building standalone', target: 'basics', focusId: 'parent-project-select' }]),
+      { id: 'q-slug', label: 'URL Slug & Property ID', group: '01 · Basic Info', keywords: 'url link slug property id code jnp reference', target: 'basics', focusId: 'slug' },
+      { id: 'q-featured', label: 'Featured on Home Page', group: '01 · Basic Info', keywords: 'featured highlight homepage top', target: 'basics', focusId: 'featured-toggle' },
+      { id: 'q-contact', label: 'Contact Person, Phone & WhatsApp', group: '01 · Contact Info', keywords: 'contact name designation company phone call whatsapp email hours office address advisor', target: 'contact', focusId: 'contact-phone' },
+      { id: 'q-photos', label: 'Cover Photo & Gallery', group: '02 · Photo Gallery', keywords: 'photos images cover hero gallery pictures room caption', target: 'media', focusId: 'photos-add' },
+      { id: 'q-title', label: 'Title, Title Mode & Asking Price', group: '03 · Property Header', keywords: 'title name price bdt range bangla headline negotiable amount min max', target: 'header-title', focusId: 'title' },
+      { id: 'q-address', label: 'Area, City & Full Address', group: '03 · Property Header', keywords: 'address location area city road house block dhaka bashundhara', target: 'location', focusId: 'loc-area' },
+      {
+        id: 'q-specs',
+        label: isProject ? 'Storeys / Total Floors' : 'Area (sq ft), Beds, Baths & Balconies',
+        group: '03 · Property Header',
+        keywords: isProject ? 'storeys floors height headline specs' : 'size sqft area bedrooms beds bathrooms baths balconies land katha headline specs',
+        target: 'specs',
+        focusId: isProject ? 'proj-floors' : 'core-size',
       },
-      { rootMargin: '-15% 0px -70% 0px' }
-    );
-    navIds.forEach((nid) => {
-      const el = document.getElementById(nid);
-      if (el) io.observe(el);
+      { id: 'q-video', label: 'Project Overview Video', group: '04 · Overview', keywords: 'video youtube vimeo drive embed walkthrough tour', target: 'project-video', focusId: 'video-url' },
+      { id: 'q-desc', label: 'Overview Description (Bangla)', group: '04 · Overview', keywords: 'description summary bangla overview text about narrative', target: 'overview-description', focusId: 'summary' },
+      {
+        id: 'q-details',
+        label: isProject ? 'Land, Parking & Handover' : 'Floor, Facing, Parking, Land & Handover',
+        group: '04 · Overview',
+        keywords: 'property details floor total floors facing orientation parking car land katha handover date',
+        target: 'overview-details',
+        focusId: isProject ? 'proj-land' : 'core-floor',
+      },
+      { id: 'q-visuals', label: 'Overview Visuals (Floor Plan, Satellite)', group: '04 · Overview', keywords: 'visuals floor plan satellite image site plan layout map frame', target: 'overview-visuals' },
+      ...(isProject
+        ? [{ id: 'q-units', label: 'Available Units & Floor Generator', group: '05 · Available Units', keywords: 'units stack floor table generate apartment code price status', target: 'units' }]
+        : []),
+    ];
+
+    // Built-in optional Page Sections (including hidden ones so editors can enable & jump in 1 click)
+    const builtInKeywords: Record<Exclude<BuiltInSectionType, 'video'>, string> = {
+      specifications: 'additional specifications flooring kitchen fittings ceiling windows doors electrical',
+      amenities: 'amenities facilities elevator lift security generator gas cctv gym pool parking rooftop সুযোগ সুবিধা',
+      location: 'location nearby map google maps embed school hospital mosque market park transit proximity',
+      legal: 'legal approvals developer rajuk land title deed freehold',
+      verification: 'verification site visited seller identity documents inspection due diligence',
+      progress: 'construction progress milestones timeline stages piling handover',
+    };
+
+    for (const s of sections) {
+      if (s.type === 'custom') {
+        list.push({
+          id: `q-${s.id}`,
+          label: sectionLabel(s),
+          group: `${String(pageSectionsNum).padStart(2, '0')} · Page Sections (Custom)`,
+          keywords: `custom section ${s.title} ${s.body}`,
+          target: editorSectionId(s),
+        });
+      } else if (s.type !== 'video') {
+        const isOn = enabledSet.has(s.id);
+        list.push({
+          id: `q-${s.id}`,
+          label: `${SECTION_META[s.type].label}${isOn ? '' : ' (Hidden — Enable)'}`,
+          group: `${String(pageSectionsNum).padStart(2, '0')} · Page Sections`,
+          keywords: `${SECTION_META[s.type].label} ${SECTION_META[s.type].description} ${builtInKeywords[s.type]}`,
+          target: editorSectionId(s),
+          enableSectionId: isOn ? undefined : s.type,
+        });
+      }
+    }
+
+    list.push({
+      id: 'q-publish',
+      label: 'Visibility, SEO & Delete Property',
+      group: `${String(publishNum).padStart(2, '0')} · Publishing & SEO`,
+      keywords: 'publish draft archive visibility seo search title description meta delete discard lifecycle',
+      target: 'publish',
+      focusId: 'seo-title',
     });
-    return () => io.disconnect();
-  }, [navIds]);
+
+    return list;
+  }, [isProject, sections, enabledSections, pageSectionsNum, publishNum]);
+
+  const matchedJumps = useMemo(() => {
+    const q = fieldQuery.trim().toLowerCase();
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return quickJumpItems.filter((item) => {
+      const hay = `${item.label} ${item.group} ${item.keywords}`.toLowerCase();
+      return tokens.every((t) => hay.includes(t));
+    });
+  }, [fieldQuery, quickJumpItems]);
+
+  const handleQuickJump = (item: QuickJumpItem) => {
+    setFieldQuery('');
+    if (item.enableSectionId) {
+      const sid = item.enableSectionId;
+      setSections((l) => enableSection(l, sid));
+      setTimeout(() => scrollTo(`section-${sid}`), 60);
+      return;
+    }
+    scrollTo(item.target, item.focusId);
+  };
 
   /* ── Persistence ──────────────────────────────────────────────── */
 
@@ -343,8 +543,10 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       suggestSlug({ ...effectiveCandidate, title: resolvedTitle }) ||
       existing?.slug ||
       (resolvedTitle ? `property-${Date.now().toString(36)}` : '');
+    const normalizedPropertyId = normalizePropertyId(form.propertyId);
     const candidate: Listing = {
       ...rawCandidate,
+      propertyId: normalizedPropertyId || rawCandidate.propertyId,
       title: resolvedTitle,
       slug: form.slug.trim() || fallbackSlug,
     };
@@ -359,13 +561,24 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
 
     setSaving(true);
     try {
-      if (await isSlugTaken(candidate.slug, candidate.id)) {
+      const existingDocId = candidate.id && !candidate.id.startsWith('seed-') ? candidate.id : undefined;
+      if (await isSlugTaken(candidate.slug, existingDocId)) {
         toast(`The URL "${candidate.slug}" is already used by another listing.`, 'error');
-        scrollTo('basics');
+        scrollTo('basics', 'slug');
         return;
       }
-      const docId = await saveListing(candidate, uid || 'admin');
-      setForm((prev) => ({ ...prev, id: docId, slug: candidate.slug, publish }));
+      let finalPropertyId = normalizedPropertyId;
+      if (finalPropertyId) {
+        if (await isPropertyIdTaken(finalPropertyId, existingDocId)) {
+          toast(`The Property ID "${finalPropertyId}" is already used by another listing. Click Generate for a new one.`, 'error');
+          scrollTo('basics', 'property-id');
+          return;
+        }
+      } else {
+        finalPropertyId = await generateUniquePropertyId(existingDocId);
+      }
+      const docId = await saveListing({ ...candidate, propertyId: finalPropertyId }, uid || 'admin');
+      setForm((prev) => ({ ...prev, id: docId, propertyId: finalPropertyId, slug: candidate.slug, publish }));
       setHasChanges(false);
       setCheckIntent(null);
 
@@ -426,7 +639,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const handleCreateUnitPage = async (unit: Unit) => {
     if (!form.title.trim()) {
       toast('Give the project a title before creating unit pages.', 'error');
-      scrollTo('basics');
+      scrollTo('header-title', 'title');
       return;
     }
     setCreatingUnitId(unit.id);
@@ -463,7 +676,9 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6 text-center p-6">
         <h1 className="font-display text-3xl">Listing not found</h1>
-        <Link to="/manage" className="btn-gold">Back to Dashboard</Link>
+        <Link to="/manage" className="btn-gold">
+          Back to Dashboard
+        </Link>
       </div>
     );
   }
@@ -474,39 +689,22 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const isPersisted = Boolean(form.id || id);
   const inheritsFromProject = !!parentProject;
 
+  const isSection1Active = activeSection === 'basics' || activeSection === 'contact';
+  const isHeaderActive = activeSection === 'header' || activeSection === 'header-title' || activeSection === 'location' || activeSection === 'specs';
+  const isOverviewActive =
+    activeSection === 'overview' ||
+    activeSection === 'project-video' ||
+    activeSection === 'overview-description' ||
+    activeSection === 'overview-details' ||
+    activeSection === 'overview-visuals';
+  const isPageSectionsActive = activeSection === 'page-sections' || activeSection.startsWith('section-');
+
   /* ── Section content ──────────────────────────────────────────── */
 
   const renderSectionBody = (s: ListingSection) => {
     switch (s.type) {
       case 'specifications':
         return <SpecificationsEditor facts={specFacts} onChange={setSpecFacts} />;
-      case 'floorPlans':
-        return (
-          <FloorPlansEditor
-            plans={form.media.floorPlans}
-            onChange={(floorPlans) => updateMedia({ floorPlans })}
-            hint={
-              form.kind === 'project'
-                ? 'Unit-specific plans can also be attached in the units table.'
-                : ownUnit?.floorPlanUrl
-                  ? `Leave empty to use the plan attached to unit ${ownUnit.code}.`
-                  : undefined
-            }
-          />
-        );
-      case 'satellite':
-        return (
-          <>
-            {inheritsFromProject && !form.media.satelliteImage?.url && (
-              <InheritNote what="satellite image" project={parentProject!.title} />
-            )}
-            <SatelliteImageEditor
-              image={form.media.satelliteImage}
-              inheritedImage={parentProject?.media.satelliteImage}
-              onChange={(satelliteImage) => updateMedia({ satelliteImage })}
-            />
-          </>
-        );
       case 'amenities':
         return (
           <>
@@ -519,7 +717,12 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
           <>
             {inheritsFromProject && form.nearby.length === 0 && <InheritNote what="nearby places and map" project={parentProject!.title} />}
             <Field label="Google Maps Embed Link" htmlFor="map-embed" hint="In Google Maps choose Share → Embed a map, and paste the link or the whole <iframe> code.">
-              <TextInput id="map-embed" value={form.location.mapEmbedUrl} placeholder="https://www.google.com/maps/embed?pb=…" onChange={(v) => updateLocation({ mapEmbedUrl: extractEmbedSrc(v) })} />
+              <TextInput
+                id="map-embed"
+                value={form.location.mapEmbedUrl}
+                placeholder="https://www.google.com/maps/embed?pb=…"
+                onChange={(v) => updateLocation({ mapEmbedUrl: extractEmbedSrc(v) })}
+              />
             </Field>
             <div>
               <span className="mono-label block mb-3">Nearby Places</span>
@@ -536,11 +739,20 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                     <TextInput className="!py-2 !text-xs" placeholder="Name (e.g. Evercare Hospital)" value={place.name} onChange={(name) => setPlace({ name })} aria-label="Place name" maxLength={80} />
                     <select className="lux-select !py-2 !text-xs" value={place.type} onChange={(e) => setPlace({ type: e.target.value as NearbyType })} aria-label="Place type">
                       {Object.entries(NEARBY_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>{v}</option>
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
                       ))}
                     </select>
                     <div className="flex items-center gap-1.5">
-                      <NumberInput className="!py-2 !text-xs !px-2" min={1} max={120} value={place.minutes} onChange={(m) => setPlace({ minutes: Math.min(120, Math.max(1, m || 1)) })} aria-label="Minutes" />
+                      <NumberInput
+                        className="!py-2 !text-xs !px-2"
+                        min={1}
+                        max={120}
+                        value={place.minutes}
+                        onChange={(m) => setPlace({ minutes: Math.min(120, Math.max(1, m || 1)) })}
+                        aria-label="Minutes"
+                      />
                       <span className="text-[10px] font-mono text-[#786F63]">MIN</span>
                     </div>
                     <select className="lux-select !py-2 !text-xs" value={place.mode} onChange={(e) => setPlace({ mode: e.target.value as 'walk' | 'drive' })} aria-label="Travel mode">
@@ -559,15 +771,40 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             {inheritsFromProject && <InheritNote what="empty fields" project={parentProject!.title} />}
             <div className="grid sm:grid-cols-3 gap-5">
               <Field label="Developer" htmlFor="trust-developer">
-                <TextInput id="trust-developer" value={form.trust.developer} placeholder={parentProject?.trust.developer || 'e.g. Total Barakah Housing'} onChange={(developer) => updateTrust({ developer })} maxLength={120} />
+                <TextInput
+                  id="trust-developer"
+                  value={form.trust.developer}
+                  placeholder={parentProject?.trust.developer || 'e.g. Total Barakah Housing'}
+                  onChange={(developer) => updateTrust({ developer })}
+                  maxLength={120}
+                />
               </Field>
               <Field label="RAJUK Approval No." htmlFor="trust-rajuk">
-                <TextInput id="trust-rajuk" value={form.trust.rajukApproval} placeholder="e.g. RAJUK/DP/2022/…" onChange={(rajukApproval) => updateTrust({ rajukApproval })} maxLength={120} />
+                <TextInput
+                  id="trust-rajuk"
+                  value={form.trust.rajukApproval}
+                  placeholder="e.g. RAJUK/DP/2022/…"
+                  onChange={(rajukApproval) => updateTrust({ rajukApproval })}
+                  maxLength={120}
+                />
               </Field>
               <Field label="Land Title" htmlFor="trust-title">
-                <TextInput id="trust-title" value={form.trust.landTitle} placeholder="e.g. Freehold, mutated" onChange={(landTitle) => updateTrust({ landTitle })} maxLength={120} />
+                <TextInput
+                  id="trust-title"
+                  value={form.trust.landTitle}
+                  placeholder="e.g. Freehold, mutated"
+                  onChange={(landTitle) => updateTrust({ landTitle })}
+                  maxLength={120}
+                />
               </Field>
             </div>
+          </>
+        );
+      case 'verification':
+        return (
+          <>
+            {inheritsFromProject && form.verification.length === 0 && <InheritNote what="verification checks" project={parentProject!.title} />}
+            <VerificationEditor value={form.verification} onChange={(verification) => update('verification', verification)} />
           </>
         );
       case 'progress':
@@ -600,13 +837,33 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
         return (
           <>
             <Field label="Heading *" htmlFor={`${s.id}-title`} hint="Shown as the section title, e.g. Payment Plan.">
-              <TextInput id={`${s.id}-title`} value={s.title} placeholder="e.g. Payment Plan" onChange={(title) => setSections((l) => updateCustomSection(l, s.id, { title }))} maxLength={80} aria-invalid={!s.title.trim()} />
+              <TextInput
+                id={`${s.id}-title`}
+                value={s.title}
+                placeholder="e.g. Payment Plan"
+                onChange={(title) => setSections((l) => updateCustomSection(l, s.id, { title }))}
+                maxLength={80}
+                aria-invalid={!s.title.trim()}
+              />
             </Field>
             <Field label="Content" htmlFor={`${s.id}-body`} hint="Write in Bangla.">
-              <TextArea id={`${s.id}-body`} lang="bn" rows={5} counter={2000} value={s.body} placeholder="এখানে বিস্তারিত লিখুন…" onChange={(body) => setSections((l) => updateCustomSection(l, s.id, { body }))} />
+              <TextArea
+                id={`${s.id}-body`}
+                lang="bn"
+                rows={5}
+                counter={2000}
+                value={s.body}
+                placeholder="এখানে বিস্তারিত লিখুন…"
+                onChange={(body) => setSections((l) => updateCustomSection(l, s.id, { body }))}
+              />
             </Field>
             <Field label="Image (optional)" htmlFor={`${s.id}-image`}>
-              <TextInput id={`${s.id}-image`} value={s.imageUrl} placeholder="https://…" onChange={(imageUrl) => setSections((l) => updateCustomSection(l, s.id, { imageUrl }))} />
+              <TextInput
+                id={`${s.id}-image`}
+                value={s.imageUrl}
+                placeholder="https://…"
+                onChange={(imageUrl) => setSections((l) => updateCustomSection(l, s.id, { imageUrl }))}
+              />
             </Field>
           </>
         );
@@ -622,7 +879,13 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       <header className="sticky top-0 z-40 bg-[#ffffff]/92 backdrop-blur-xl border-b border-[#181512]/[0.08] px-6 md:px-12 py-4">
         <div className="max-w-[90rem] mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <Link to="/manage" onClick={confirmLeave} className="p-2 rounded-full border border-[#181512]/15 hover:border-[#9A6B3B] text-[#3D362E] transition-colors" title="Back to Dashboard" aria-label="Back to Dashboard">
+            <Link
+              to="/manage"
+              onClick={confirmLeave}
+              className="p-2 rounded-full border border-[#181512]/15 hover:border-[#9A6B3B] text-[#3D362E] transition-colors"
+              title="Back to Dashboard"
+              aria-label="Back to Dashboard"
+            >
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
@@ -752,24 +1015,133 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       </header>
 
       <div className="max-w-[90rem] mx-auto px-6 md:px-12 py-10 grid lg:grid-cols-12 gap-10">
+        {/* ── Sticky Left Navigation Sidebar ─────────────────────── */}
         <aside className="lg:col-span-3">
           <div className="lg:sticky lg:top-24 space-y-5">
-            <nav className="panel p-3" aria-label="Form sections">
-              <NavItem label="1. Basic Information" active={activeSection === 'basics'} onClick={() => scrollTo('basics')} />
-              <NavItem label="Project Overview Video" indent active={activeSection === 'project-video'} onClick={() => scrollTo('project-video')} />
-              {FIXED_SECTIONS.slice(1).map((s, i) => (
-                <NavItem key={s.id} label={`${i + 2}. ${s.label}`} active={activeSection === s.id} onClick={() => scrollTo(s.id)} />
-              ))}
-              <NavItem label="6. Page Sections" active={activeSection === 'page-sections'} onClick={() => scrollTo('page-sections')} />
-              {enabledSections.map((s) => (
-                <NavItem key={s.id} label={sectionLabel(s)} indent active={activeSection === editorSectionId(s)} onClick={() => scrollTo(editorSectionId(s))} />
-              ))}
-              <NavItem label="7. Publishing & SEO" active={activeSection === 'publish'} onClick={() => scrollTo('publish')} />
-            </nav>
+            <div className="panel p-3 space-y-2.5">
+              {/* Quick Field Finder */}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#8C8275] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="editor-field-finder"
+                  type="text"
+                  value={fieldQuery}
+                  onChange={(e) => setFieldQuery(e.target.value)}
+                  placeholder="Find field (e.g. price, video, RAJUK…)"
+                  aria-label="Find a field or section in the editor"
+                  className="w-full rounded-lg border border-[#181512]/12 bg-[#FAF7F2]/80 pl-8 pr-8 py-2 text-xs text-[#181512] placeholder:text-[#8C8275] focus:outline-none focus:border-[#9A6B3B] focus:bg-white transition-colors"
+                />
+                {fieldQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setFieldQuery('')}
+                    aria-label="Clear search"
+                    className="p-1 text-[#786F63] hover:text-[#181512] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {fieldQuery.trim() ? (
+                <div className="max-h-80 overflow-y-auto space-y-1 pt-1">
+                  {matchedJumps.length === 0 ? (
+                    <p className="px-2.5 py-3 text-xs text-[#786F63] italic">No matching fields found.</p>
+                  ) : (
+                    matchedJumps.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleQuickJump(item)}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[#9A6B3B]/10 transition-colors cursor-pointer"
+                      >
+                        <span className="block text-xs font-medium text-[#181512] leading-snug">{item.label}</span>
+                        <span className="block text-[10px] font-mono text-[#786F63] mt-0.5">{item.group}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <nav aria-label="Form sections" className="space-y-0.5 max-h-[54vh] overflow-y-auto pr-0.5 [scrollbar-width:thin]">
+                  <NavGroupLabel>Setup &amp; Contact</NavGroupLabel>
+                  <NavItem
+                    label="01. Basic & Contact Info"
+                    active={activeSection === 'basics'}
+                    parentActive={isSection1Active}
+                    onClick={() => scrollTo('basics')}
+                  />
+                  <NavItem label="Basic Information" indent active={activeSection === 'basics'} onClick={() => scrollTo('basics')} />
+                  <NavItem label="Contact Information" indent active={activeSection === 'contact'} onClick={() => scrollTo('contact')} />
+
+                  <NavGroupLabel className="pt-2.5">User Panel Order</NavGroupLabel>
+                  <NavItem
+                    label="02. Photo Gallery"
+                    badge={totalPhotosCount > 0 ? String(totalPhotosCount) : undefined}
+                    active={activeSection === 'media'}
+                    onClick={() => scrollTo('media')}
+                  />
+                  <NavItem
+                    label="03. Property Header"
+                    active={activeSection === 'header'}
+                    parentActive={isHeaderActive}
+                    onClick={() => scrollTo('header')}
+                  />
+                  <NavItem label="Title & Price" indent active={activeSection === 'header-title'} onClick={() => scrollTo('header-title')} />
+                  <NavItem label="Address" indent active={activeSection === 'location'} onClick={() => scrollTo('location')} />
+                  <NavItem label="Headline Specs" indent active={activeSection === 'specs'} onClick={() => scrollTo('specs')} />
+
+                  <NavItem
+                    label="04. Overview"
+                    active={activeSection === 'overview'}
+                    parentActive={isOverviewActive}
+                    onClick={() => scrollTo('overview')}
+                  />
+                  <NavItem label="Overview Video" indent active={activeSection === 'project-video'} onClick={() => scrollTo('project-video')} />
+                  <NavItem label="Description" indent active={activeSection === 'overview-description'} onClick={() => scrollTo('overview-description')} />
+                  <NavItem label="Property Details" indent active={activeSection === 'overview-details'} onClick={() => scrollTo('overview-details')} />
+                  <NavItem label="Overview Visuals" indent active={activeSection === 'overview-visuals'} onClick={() => scrollTo('overview-visuals')} />
+
+                  {isProject && (
+                    <NavItem
+                      label="05. Available Units"
+                      badge={form.units.length > 0 ? String(form.units.length) : undefined}
+                      active={activeSection === 'units'}
+                      onClick={() => scrollTo('units')}
+                    />
+                  )}
+
+                  <NavItem
+                    label={`${String(pageSectionsNum).padStart(2, '0')}. Page Sections`}
+                    badge={enabledSections.length > 0 ? String(enabledSections.length) : undefined}
+                    active={activeSection === 'page-sections'}
+                    parentActive={isPageSectionsActive}
+                    onClick={() => scrollTo('page-sections')}
+                  />
+                  {enabledSections.map((s) => (
+                    <NavItem
+                      key={s.id}
+                      label={sectionLabel(s)}
+                      indent
+                      active={activeSection === editorSectionId(s)}
+                      onClick={() => scrollTo(editorSectionId(s))}
+                    />
+                  ))}
+
+                  <NavGroupLabel className="pt-2.5">Admin</NavGroupLabel>
+                  <NavItem
+                    label={`${String(publishNum).padStart(2, '0')}. Publishing & SEO`}
+                    active={activeSection === 'publish'}
+                    onClick={() => scrollTo('publish')}
+                  />
+                </nav>
+              )}
+            </div>
+
             <ScoreMeter listing={effective} onNavigateSection={scrollTo} />
           </div>
         </aside>
 
+        {/* ── Main Editor Form ───────────────────────────────────── */}
         <main className="lg:col-span-9 space-y-8">
           {issues.length > 0 && (
             <div role="alert" className="rounded-2xl border border-red-500/35 bg-red-50 p-5">
@@ -779,7 +1151,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <ul className="mt-3 space-y-1.5">
                 {issues.map((iss, i) => (
                   <li key={i}>
-                    <button type="button" onClick={() => scrollTo(iss.target)} className="text-left text-[13px] text-red-800 underline-offset-2 hover:underline cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => scrollTo(iss.target)}
+                      className="text-left text-[13px] text-red-800 underline-offset-2 hover:underline cursor-pointer"
+                    >
                       {iss.message}
                     </button>
                   </li>
@@ -788,456 +1164,656 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             </div>
           )}
 
-          {/* 1. BASICS */}
-          <EditorSection id="basics" index="01" title="Basic Information">
-            <div className="grid sm:grid-cols-2 gap-5">
-              <Field label="Listing Type">
-                <Segmented
-                  idPrefix="kind"
-                  value={form.kind}
-                  onChange={(k) =>
-                    edit((p) => ({ ...p, kind: k, ...(k === 'project' ? { parent: undefined } : {}) }))
-                  }
+          {/* ── 01. BASIC INFO & CONTACT INFO ─────────────────────── */}
+          <EditorSection
+            id="basics"
+            index="01"
+            title="Basic Info & Contact Info"
+            intro="Listing type, identity codes, and the advisor contact details shown in the property's sticky Contact Card."
+          >
+            {/* 1A. Basic Information */}
+            <div className="space-y-5">
+              <div className="grid sm:grid-cols-2 gap-5">
+                <Field label="Listing Type">
+                  <Segmented
+                    idPrefix="kind"
+                    value={form.kind}
+                    onChange={(k) =>
+                      edit((p) => ({ ...p, kind: k, ...(k === 'project' ? { parent: undefined } : {}) }))
+                    }
+                    options={[
+                      { value: 'single', label: 'Single Property', hint: 'One flat, house or plot' },
+                      { value: 'project', label: 'Project', hint: 'A building with multiple units' },
+                    ]}
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Category" htmlFor="category">
+                    <Select
+                      id="category"
+                      value={form.category}
+                      onChange={(c) => update('category', c as ListingCategory)}
+                      options={Object.entries(CATEGORY_LABELS).map(([v, l]) => ({ value: v as ListingCategory, label: l }))}
+                    />
+                  </Field>
+                  <Field label="Status" htmlFor="construction" hint={parentProject ? 'Follows the project.' : undefined}>
+                    <Select
+                      id="construction"
+                      value={effective.construction}
+                      onChange={(c) => update('construction', c as ConstructionState)}
+                      options={Object.entries(CONSTRUCTION_LABELS).map(([k, v]) => ({ value: k as ConstructionState, label: v }))}
+                    />
+                  </Field>
+                </div>
+              </div>
+
+              {form.kind === 'single' && (
+                <div className="rounded-xl border border-[#181512]/10 bg-[#F6F2EA]/60 p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <span className="mono-label flex items-center gap-2">
+                      <Building2 className="w-3.5 h-3.5 text-[#9A6B3B]" /> Project Link (optional)
+                    </span>
+                    {parentProject && (
+                      <Link
+                        to={`/manage/edit/${parentProject.id}`}
+                        onClick={confirmLeave}
+                        className="inline-flex items-center gap-1 text-xs font-mono text-[#9A6B3B] hover:text-[#684724]"
+                      >
+                        Edit {parentProject.title} <ArrowUpRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <Field label="Project" htmlFor="parent-project-select">
+                      <select
+                        id="parent-project-select"
+                        className="lux-select"
+                        value={form.parent?.id || ''}
+                        onChange={(e) => update('parent', e.target.value ? { id: e.target.value } : undefined)}
+                      >
+                        <option value="">Standalone property</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title} ({p.units.length} units)
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    {parentProject && (
+                      <Field label="Unit" htmlFor="parent-unit-select" hint="Size, rooms, floor, facing, price and availability come from this unit.">
+                        <select
+                          id="parent-unit-select"
+                          className="lux-select"
+                          value={form.parent?.unitId || ''}
+                          onChange={(e) => {
+                            const unitId = e.target.value || undefined;
+                            const picked = parentProject.units.find((u) => u.id === unitId);
+                            edit((prev) => {
+                              const next: Listing = { ...prev, parent: { id: parentProject.id, ...(unitId ? { unitId } : {}) } };
+                              if (picked && !prev.title.trim()) {
+                                next.title = `${parentProject.title} · Unit ${picked.code}`;
+                                if (autoSlug) next.slug = `${parentProject.slug}-${slugify(picked.code)}`.slice(0, 80);
+                              }
+                              return next;
+                            });
+                          }}
+                        >
+                          <option value="">Not linked to a unit</option>
+                          {parentProject.units.map((u) => {
+                            const takenBy = siblingUnitPages[u.id];
+                            return (
+                              <option key={u.id} value={u.id} disabled={!!takenBy}>
+                                Unit {u.code} · Floor {u.floor} · {formatNumber(u.sizeSqft)} sq ft · {u.beds} bed · {u.baths} bath · {u.balconies ?? 0} balcony ·{' '}
+                                {formatBdt(u.price, { short: true })} ({u.status})
+                                {takenBy ? ` (page: ${takenBy.title})` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </Field>
+                    )}
+                  </div>
+                  {parentProject && (
+                    <p className="text-xs text-[#4A433B] leading-relaxed">
+                      Empty fields (location, photos, contact, amenities, legal details) use the values from <strong>{parentProject.title}</strong>.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid sm:grid-cols-2 gap-5">
+                <Field label="URL Slug *" htmlFor="slug" hint={`Page address: /property/${form.slug || 'your-slug'}`}>
+                  <div className="flex gap-3">
+                    <TextInput
+                      id="slug"
+                      className="flex-1"
+                      value={form.slug}
+                      placeholder="the-barakah-residence"
+                      onChange={(s) => {
+                        setAutoSlug(false);
+                        update('slug', slugify(s));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoSlug(true);
+                        update('slug', suggestSlug(effective));
+                      }}
+                      className="btn-quiet !py-2.5 shrink-0"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                </Field>
+
+                <Field
+                  label="Property ID"
+                  htmlFor="property-id"
+                  hint="3 letters followed by a unique number between 100000 and 900000 (e.g. JNP482915)."
+                >
+                  <div className="flex gap-3">
+                    <TextInput
+                      id="property-id"
+                      className="flex-1 font-mono uppercase"
+                      value={form.propertyId || ''}
+                      placeholder="JNP482915"
+                      maxLength={9}
+                      onChange={(v) => update('propertyId', normalizePropertyId(v))}
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const existingDocId = form.id && !form.id.startsWith('seed-') ? form.id : undefined;
+                          const nextId = await generateUniquePropertyId(existingDocId);
+                          update('propertyId', nextId);
+                        } catch (err) {
+                          toast(errorText(err), 'error');
+                        }
+                      }}
+                      className="btn-quiet !py-2.5 shrink-0"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                </Field>
+              </div>
+
+              <Toggle
+                id="featured-toggle"
+                label="Featured"
+                hint="Show this listing first on the home page."
+                checked={form.featured}
+                onChange={(f) => update('featured', f)}
+              />
+            </div>
+
+            {/* 1B. Contact Information */}
+            <SubBlock
+              id="contact"
+              icon={Phone}
+              title="Contact Information"
+              hint="Shown in the sticky Contact Card beside the property page."
+            >
+              <ContactEditor value={form.contact} onChange={updateContact} inherited={parentProject?.contact} />
+            </SubBlock>
+          </EditorSection>
+
+          {/* ── Visual Divider: User Panel Sections Begin ──────────── */}
+          <div className="flex items-center gap-3 pt-2">
+            <span className="h-px flex-1 bg-[#181512]/[0.09]" />
+            <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#9A6B3B] px-2">
+              Property Page Sections · Exact User Panel Order
+            </span>
+            <span className="h-px flex-1 bg-[#181512]/[0.09]" />
+          </div>
+
+          {/* ── 02. PHOTO GALLERY (1st on User Panel) ──────────────── */}
+          <EditorSection
+            id="media"
+            index="02"
+            title="Photo Gallery"
+            badge="Top of Page"
+            intro="Displayed first at the top of the property page. The cover photo also appears on listing cards."
+          >
+            <PhotosEditor
+              hero={form.media.hero}
+              gallery={form.media.gallery}
+              inheritedHeroUrl={parentProject?.media.hero.url}
+              onChange={({ hero, gallery }) => updateMedia({ hero, gallery })}
+            />
+          </EditorSection>
+
+          {/* ── 03. PROPERTY HEADER (2nd on User Panel) ────────────── */}
+          <EditorSection
+            id="header"
+            index="03"
+            title="Property Header"
+            badge="Below Gallery"
+            intro="Main headline, asking price, address, and headline numbers shown directly under the photo gallery."
+          >
+            {/* 3A. Title & Price */}
+            <SubBlock
+              id="header-title"
+              icon={Heading}
+              title="Title & Asking Price"
+              hint="Choose whether the headline displays the property name or the asking price in Bangla."
+              first
+            >
+              {form.kind === 'single' && parentProject && ownUnit && (
+                <div className="rounded-xl border border-[#9A6B3B]/30 bg-[#9A6B3B]/[0.05] p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="text-sm text-[#3D362E]">
+                    <span className="mono-label block mb-1">Synced from unit {ownUnit.code}</span>
+                    {formatBdt(ownUnit.price)} · {formatNumber(ownUnit.sizeSqft)} sq ft · {ownUnit.beds} bed · {ownUnit.baths} bath · {ownUnit.balconies ?? 0} balcony · Floor {ownUnit.floor} · {ownUnit.facing} · {ownUnit.status}
+                  </div>
+                  <Link to={`/manage/edit/${parentProject.id}`} onClick={confirmLeave} className="btn-quiet !py-2 !text-[10.5px]">
+                    Edit Unit <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+
+              <Field label="Title Display Mode" hint="Choose whether this property displays its name or its asking price as the main headline.">
+                <Segmented<TitleMode>
+                  idPrefix="title-mode"
+                  value={form.titleMode || 'name'}
+                  onChange={(mode) => update('titleMode', mode)}
                   options={[
-                    { value: 'single', label: 'Single Property', hint: 'One flat, house or plot' },
-                    { value: 'project', label: 'Project', hint: 'A building with multiple units' },
+                    {
+                      value: 'name',
+                      label: 'Name as Title',
+                      hint:
+                        form.title.trim() && hasCustomName(form)
+                          ? `Headline: ${form.title.trim()}`
+                          : 'Show property name as the main title (e.g. The Barakah Residence)',
+                    },
+                    {
+                      value: 'price',
+                      label: 'Price as Title (Bangla)',
+                      hint:
+                        effectivePrice(effective).amount > 0 || form.price.label?.trim()
+                          ? `Headline: ${priceLabel(effective, true)}`
+                          : 'Show asking price in Bangla font as the main title (e.g. ৳ ২.৮৫ কোটি)',
+                    },
                   ]}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Category" htmlFor="category">
-                  <Select id="category" value={form.category} onChange={(c) => update('category', c as ListingCategory)} options={Object.entries(CATEGORY_LABELS).map(([v, l]) => ({ value: v as ListingCategory, label: l }))} />
-                </Field>
-                <Field label="Status" htmlFor="construction" hint={parentProject ? 'Follows the project.' : undefined}>
-                  <Select id="construction" value={effective.construction} onChange={(c) => update('construction', c as ConstructionState)} options={Object.entries(CONSTRUCTION_LABELS).map(([k, v]) => ({ value: k as ConstructionState, label: v }))} />
-                </Field>
-              </div>
-            </div>
 
-            {form.kind === 'single' && (
-              <div className="rounded-xl border border-[#181512]/10 bg-[#F6F2EA]/60 p-5 space-y-4">
-                <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <span className="mono-label flex items-center gap-2"><Building2 className="w-3.5 h-3.5 text-[#9A6B3B]" /> Project Link (optional)</span>
-                  {parentProject && (
-                    <Link to={`/manage/edit/${parentProject.id}`} onClick={confirmLeave} className="inline-flex items-center gap-1 text-xs font-mono text-[#9A6B3B] hover:text-[#684724]">
-                      Edit {parentProject.title} <ArrowUpRight className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
-                </div>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <Field label="Project" htmlFor="parent-project-select">
-                    <select id="parent-project-select" className="lux-select" value={form.parent?.id || ''} onChange={(e) => update('parent', e.target.value ? { id: e.target.value } : undefined)}>
-                      <option value="">Standalone property</option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>{p.title} ({p.units.length} units)</option>
-                      ))}
-                    </select>
-                  </Field>
-                  {parentProject && (
-                    <Field label="Unit" htmlFor="parent-unit-select" hint="Size, rooms, floor, facing, price and availability come from this unit.">
-                      <select
-                        id="parent-unit-select"
-                        className="lux-select"
-                        value={form.parent?.unitId || ''}
-                        onChange={(e) => {
-                          const unitId = e.target.value || undefined;
-                          const picked = parentProject.units.find((u) => u.id === unitId);
-                          edit((prev) => {
-                            const next: Listing = { ...prev, parent: { id: parentProject.id, ...(unitId ? { unitId } : {}) } };
-                            if (picked && !prev.title.trim()) {
-                              next.title = `${parentProject.title} · Unit ${picked.code}`;
-                              if (autoSlug) next.slug = `${parentProject.slug}-${slugify(picked.code)}`.slice(0, 80);
-                            }
-                            return next;
-                          });
-                        }}
-                      >
-                        <option value="">Not linked to a unit</option>
-                        {parentProject.units.map((u) => {
-                          const takenBy = siblingUnitPages[u.id];
-                          return (
-                            <option key={u.id} value={u.id} disabled={!!takenBy}>
-                              Unit {u.code} · Floor {u.floor} · {formatNumber(u.sizeSqft)} sq ft · {u.beds} bed · {u.baths} bath · {u.balconies ?? 0} balcony · {formatBdt(u.price, { short: true })} ({u.status}){takenBy ? ` (page: ${takenBy.title})` : ''}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </Field>
-                  )}
-                </div>
-                {parentProject && (
-                  <p className="text-xs text-[#4A433B] leading-relaxed">
-                    Empty fields (location, photos, contact, amenities, legal details) use the values from <strong>{parentProject.title}</strong>.
-                  </p>
-                )}
-              </div>
-            )}
-
-            <Field label="Title Display Mode" hint="Choose whether this property displays its name or its asking price as the main headline.">
-              <Segmented<TitleMode>
-                idPrefix="title-mode"
-                value={form.titleMode || 'name'}
-                onChange={(mode) => update('titleMode', mode)}
-                options={[
-                  {
-                    value: 'name',
-                    label: 'Name as Title',
-                    hint: form.title.trim() && hasCustomName(form) ? `Headline: ${form.title.trim()}` : 'Show property name as the main title (e.g. The Barakah Residence)',
-                  },
-                  {
-                    value: 'price',
-                    label: 'Price as Title (Bangla)',
-                    hint: effectivePrice(effective).amount > 0 || form.price.label?.trim() ? `Headline: ${priceLabel(effective, true)}` : 'Show asking price in Bangla font as the main title (e.g. ৳ ২.৮৫ কোটি)',
-                  },
-                ]}
-              />
-            </Field>
-
-            {isPriceAsTitle(form) ? (
-              <div className="rounded-xl border border-[#9A6B3B]/30 bg-[#FAF6EE] p-5 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <span className="mono-label block text-[#684724]">Active Headline Preview (Bangla Font)</span>
-                    <div lang="bn" className="font-nakkhatra font-normal text-2xl sm:text-3xl text-gradient-gold mt-1">
-                      {displayTitle(effective, true)}
+              {isPriceAsTitle(form) ? (
+                <div className="rounded-xl border border-[#9A6B3B]/30 bg-[#FAF6EE] p-5 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="mono-label block text-[#684724]">Active Headline Preview (Bangla Font)</span>
+                      <div lang="bn" className="font-nakkhatra font-normal text-2xl sm:text-3xl text-gradient-gold mt-1">
+                        {displayTitle(effective, true)}
+                      </div>
                     </div>
+                    {form.price.negotiable && (
+                      <span className="px-2.5 py-1 rounded-full border border-[#9A6B3B]/40 bg-[#9A6B3B]/10 text-[10px] font-mono tracking-[0.2em] uppercase text-[#684724]">
+                        Negotiable Price
+                      </span>
+                    )}
                   </div>
-                  {form.price.negotiable && (
-                    <span className="px-2.5 py-1 rounded-full border border-[#9A6B3B]/40 bg-[#9A6B3B]/10 text-[10px] font-mono tracking-[0.2em] uppercase text-[#684724]">
-                      Negotiable Price
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid sm:grid-cols-3 gap-4 items-start pt-3 border-t border-[#181512]/[0.08]">
-                  <Field
-                    label="Price / Range Title (Bangla) *"
-                    htmlFor="basics-price-label"
-                    hint="Edit Bangla price or range directly (e.g. ৳ ২.৮৫ কোটি or ৳ ১.৮ কোটি – ২.৫ কোটি)."
-                  >
-                    <TextInput
-                      id="basics-price-label"
-                      lang="bn"
-                      className="font-nakkhatra !text-xl !leading-normal"
-                      value={currentPriceLabel}
-                      placeholder="৳ ১.৮ কোটি – ২.৫ কোটি"
-                      onChange={handlePriceLabelInput}
-                      maxLength={120}
-                    />
-                  </Field>
 
                   <Field
-                    label="Price / Min Price (BDT)"
-                    htmlFor="basics-price-amount"
-                    hint="Single price or starting price of range (e.g. 18000000)."
+                    label="Property Name (Optional Subtitle / Reference)"
+                    htmlFor="title"
+                    hint="Optional when using Price as Title. Shown beneath the price headline, on cards, and used for the URL slug."
                   >
                     <TextInput
-                      id="basics-price-amount"
-                      inputMode="numeric"
-                      value={currentPriceAmount > 0 ? String(currentPriceAmount) : ''}
-                      placeholder="18000000"
-                      onChange={handlePriceAmountInput}
-                    />
-                  </Field>
-
-                  <Field
-                    label="Max Price (BDT — Optional Range)"
-                    htmlFor="basics-price-max-amount"
-                    hint="Fill to show a price range (e.g. 25000000). Leave empty for single price."
-                  >
-                    <TextInput
-                      id="basics-price-max-amount"
-                      inputMode="numeric"
-                      value={currentMaxPriceAmount > 0 ? String(currentMaxPriceAmount) : ''}
-                      placeholder="25000000 (optional)"
-                      onChange={handleMaxPriceAmountInput}
+                      id="title"
+                      value={hasCustomName(form) ? form.title : ''}
+                      placeholder="e.g. The Barakah Residence (or leave empty)"
+                      onChange={(t) => update('title', t)}
+                      maxLength={160}
                     />
                   </Field>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <Toggle
-                    id="basics-price-negotiable"
-                    label="Price is negotiable"
-                    checked={form.price.negotiable}
-                    onChange={(negotiable) => update('price', { ...form.price, negotiable })}
-                  />
-                  {form.kind === 'project' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {form.units.some((u) => u.price > 0) && (
-                        <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-1.5 !px-3 !text-[10.5px]">
-                          Use Unit Price Range
-                        </button>
-                      )}
-                      <button type="button" onClick={() => scrollTo('specs')} className="btn-quiet !py-1.5 !px-3 !text-[10.5px]">
-                        Manage Unit Table
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <Field
-                  label="Property Name (Optional Subtitle / Reference)"
-                  htmlFor="title"
-                  hint="Optional when using Price as Title. Shown as a secondary label on cards and used for the URL slug."
-                >
+              ) : (
+                <Field label="Property Name (Title) *" htmlFor="title">
                   <TextInput
                     id="title"
-                    value={hasCustomName(form) ? form.title : ''}
-                    placeholder="e.g. The Barakah Residence (or leave empty)"
+                    value={form.title}
+                    placeholder="e.g. The Barakah Residence"
                     onChange={(t) => update('title', t)}
                     maxLength={160}
+                    required
+                    aria-invalid={checkIntent !== null && !form.title.trim()}
+                  />
+                </Field>
+              )}
+
+              {/* Unified Asking Price inputs (Single & Project) */}
+              <div className="grid sm:grid-cols-3 gap-4 items-start pt-1">
+                <Field
+                  label={
+                    isPriceAsTitle(form)
+                      ? 'Price / Range Title (Bangla) *'
+                      : isProject
+                        ? 'Project Price / Range Text (Bangla)'
+                        : 'Price / Range Text (Bangla)'
+                  }
+                  htmlFor="price-label"
+                  hint={
+                    isProject
+                      ? 'Auto-formatted or custom Bangla price/range (e.g. ৳ ১.৮ কোটি – ২.৫ কোটি).'
+                      : 'Shown in Bangla font on cards and headers (e.g. ৳ ২.৮৫ কোটি or ৳ ১.৮ কোটি – ২.৫ কোটি).'
+                  }
+                >
+                  <TextInput
+                    id="price-label"
+                    lang="bn"
+                    className="font-nakkhatra !text-xl !leading-normal"
+                    value={currentPriceLabel}
+                    placeholder={isProject ? '৳ ১.৮ কোটি – ২.৫ কোটি' : '৳ ২.৮৫ কোটি'}
+                    onChange={handlePriceLabelInput}
+                    maxLength={120}
+                  />
+                </Field>
+                <Field
+                  label={isProject ? 'Min / Starting Price (BDT)' : 'Price / Min Price (BDT)'}
+                  htmlFor="price"
+                  hint={
+                    isProject
+                      ? 'Starting price in BDT (e.g. 18000000). Leave empty to use lowest unit price.'
+                      : 'Single price or starting price of range (e.g. 28500000).'
+                  }
+                >
+                  <TextInput
+                    id="price"
+                    inputMode="numeric"
+                    value={isProject ? (form.price.amount > 0 ? String(form.price.amount) : '') : currentPriceAmount > 0 ? String(currentPriceAmount) : ''}
+                    placeholder={
+                      isProject
+                        ? effectivePrice(effective).amount > 0
+                          ? String(effectivePrice(effective).amount)
+                          : '18000000'
+                        : '28500000'
+                    }
+                    onChange={handlePriceAmountInput}
+                  />
+                </Field>
+                <Field
+                  label="Max Price (BDT — Optional Range)"
+                  htmlFor="price-max"
+                  hint={
+                    isProject
+                      ? 'Fill to display a price range (e.g. 25000000).'
+                      : 'Fill to show a price range (e.g. 32000000). Leave empty for single price.'
+                  }
+                >
+                  <TextInput
+                    id="price-max"
+                    inputMode="numeric"
+                    value={currentMaxPriceAmount > 0 ? String(currentMaxPriceAmount) : ''}
+                    placeholder={isProject ? '25000000 (optional)' : '32000000 (optional)'}
+                    onChange={handleMaxPriceAmountInput}
                   />
                 </Field>
               </div>
-            ) : (
-              <Field label="Property Name (Title) *" htmlFor="title">
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <Toggle
+                  id="price-negotiable"
+                  label={isProject ? 'Prices are negotiable' : 'Price is negotiable'}
+                  checked={form.price.negotiable}
+                  onChange={(negotiable) => update('price', { ...form.price, negotiable })}
+                />
+                {isProject && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {form.units.some((u) => u.price > 0) && (
+                      <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-1.5 !px-3.5 !text-[10.5px]">
+                        Use Unit Price Range
+                      </button>
+                    )}
+                    <button type="button" onClick={() => scrollTo('units')} className="btn-quiet !py-1.5 !px-3.5 !text-[10.5px]">
+                      Manage Available Units
+                    </button>
+                  </div>
+                )}
+              </div>
+            </SubBlock>
+
+            {/* 3B. Address */}
+            <SubBlock
+              id="location"
+              icon={MapPin}
+              title="Address"
+              hint="Displayed right below the headline in the Property Header."
+            >
+              <div className="grid sm:grid-cols-2 gap-5">
+                <Field label="Area *" htmlFor="loc-area">
+                  <TextInput
+                    id="loc-area"
+                    value={form.location.area}
+                    placeholder={parentProject?.location.area || 'e.g. Bashundhara R/A'}
+                    onChange={(area) => updateLocation({ area })}
+                    maxLength={80}
+                  />
+                </Field>
+                <Field label="City" htmlFor="loc-city">
+                  <TextInput
+                    id="loc-city"
+                    value={form.location.city}
+                    placeholder={parentProject?.location.city || 'Dhaka'}
+                    onChange={(city) => updateLocation({ city })}
+                    maxLength={60}
+                  />
+                </Field>
+              </div>
+              <Field label="Full Address" htmlFor="loc-address">
                 <TextInput
-                  id="title"
-                  value={form.title}
-                  placeholder="e.g. The Barakah Residence"
-                  onChange={(t) => update('title', t)}
-                  maxLength={160}
-                  required
-                  aria-invalid={checkIntent !== null && !form.title.trim()}
+                  id="loc-address"
+                  value={form.location.address}
+                  placeholder={parentProject?.location.address || 'House, road, block…'}
+                  onChange={(address) => updateLocation({ address })}
+                  maxLength={200}
                 />
               </Field>
-            )}
+            </SubBlock>
 
-            <Field label="URL Slug *" htmlFor="slug" hint={`Page address: /property/${form.slug || 'your-slug'}`}>
-              <div className="flex gap-3">
-                <TextInput
-                  id="slug"
-                  className="flex-1"
-                  value={form.slug}
-                  placeholder="the-barakah-residence"
-                  onChange={(s) => {
-                    setAutoSlug(false);
-                    update('slug', slugify(s));
-                  }}
-                />
-                <button type="button" onClick={() => { setAutoSlug(true); update('slug', suggestSlug(effective)); }} className="btn-quiet !py-2.5 shrink-0">
-                  Generate
-                </button>
-              </div>
-            </Field>
+            {/* 3C. Headline Specs */}
+            <SubBlock
+              id="specs"
+              icon={SlidersHorizontal}
+              title="Headline Specs"
+              hint="Shown in the primary stat strip at the bottom of the Property Header."
+            >
+              {form.kind === 'single' ? (
+                ownUnit ? (
+                  <p className="text-xs text-[#5C5346]">
+                    Area, bedrooms, bathrooms, and balconies are synced from <strong>Unit {ownUnit.code}</strong> in{' '}
+                    <strong>{parentProject?.title}</strong>.
+                  </p>
+                ) : (
+                  <div className={`grid grid-cols-2 ${isLand ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
+                    <Field label="Area (sq ft)" htmlFor="core-size">
+                      <NumberInput id="core-size" min={0} value={form.core.sizeSqft} placeholder="1850" onChange={(sizeSqft) => updateCore({ sizeSqft })} />
+                    </Field>
+                    {isLand && (
+                      <Field label="Land (katha)" htmlFor="core-land">
+                        <NumberInput id="core-land" min={0} step={0.5} value={form.core.landKatha} placeholder="5" onChange={(landKatha) => updateCore({ landKatha })} />
+                      </Field>
+                    )}
+                    <Field label="Bedrooms" htmlFor="core-beds">
+                      <NumberInput id="core-beds" min={0} max={20} value={form.core.beds} placeholder="3" onChange={(beds) => updateCore({ beds })} />
+                    </Field>
+                    <Field label="Bathrooms" htmlFor="core-baths">
+                      <NumberInput id="core-baths" min={0} max={20} value={form.core.baths} placeholder="3" onChange={(baths) => updateCore({ baths })} />
+                    </Field>
+                    <Field label="Balconies" htmlFor="core-balconies">
+                      <NumberInput id="core-balconies" min={0} max={20} value={form.core.balconies} placeholder="2" onChange={(balconies) => updateCore({ balconies })} />
+                    </Field>
+                  </div>
+                )
+              ) : (
+                <div className="grid sm:grid-cols-[200px_1fr] gap-5 items-end">
+                  <Field label="Total Floors (Storeys)" htmlFor="proj-floors">
+                    <NumberInput id="proj-floors" min={0} max={200} value={form.core.totalFloors} placeholder="12" onChange={(totalFloors) => updateCore({ totalFloors })} />
+                  </Field>
+                  <div className="rounded-xl border border-[#181512]/10 bg-[#FAF7F2] px-4 py-3 text-xs text-[#5C5346] flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      Total Units ({form.units.length}), Unit Sizes, Bedrooms, and Balconies in the header update automatically from{' '}
+                      <strong>Available Units</strong>.
+                    </span>
+                    <button type="button" onClick={() => scrollTo('units')} className="font-mono text-[10.5px] uppercase tracking-wider text-[#9A6B3B] hover:text-[#684724] cursor-pointer shrink-0">
+                      Edit Units →
+                    </button>
+                  </div>
+                </div>
+              )}
+            </SubBlock>
+          </EditorSection>
 
-            {/* Project Overview Video — Placed after basic identity info and before Overview description for both Single Property and Project types */}
+          {/* ── 04. OVERVIEW (3rd on User Panel) ───────────────────── */}
+          <EditorSection
+            id="overview"
+            index="04"
+            title="Overview"
+            badge="Video → Description → Details → Visuals"
+            intro="Rendered in this exact 4-part order inside the Overview section of the property page."
+          >
+            {/* 4.1 Project Overview Video */}
             <VideoEditor
               url={form.media.videoUrl}
               inheritedUrl={parentProject?.media.videoUrl}
-              isProject={form.kind === 'project'}
+              isProject={isProject}
               onChange={(videoUrl) => updateMedia({ videoUrl })}
             />
 
-            <Field label="Overview Description" htmlFor="summary" hint={inheritsFromProject && !form.summary.trim() ? 'Write in Bangla. Required to publish.' : 'Write in Bangla. Shown in the Overview section and used for search results.'}>
-              <TextArea id="summary" lang="bn" rows={6} counter={1500} value={form.summary} onChange={(s) => update('summary', s)} placeholder="ফ্ল্যাটের অবস্থান, আয়তন, আলো-বাতাস ও বিশেষ সুবিধাগুলো সংক্ষেপে লিখুন…" />
-            </Field>
-
-            <Toggle id="featured-toggle" label="Featured" hint="Show this listing first on the home page." checked={form.featured} onChange={(f) => update('featured', f)} />
-          </EditorSection>
-
-          {/* 2. LOCATION */}
-          <EditorSection id="location" index="02" title="Location">
-            <div className="grid sm:grid-cols-2 gap-5">
-              <Field label="Area *" htmlFor="loc-area">
-                <TextInput id="loc-area" value={form.location.area} placeholder={parentProject?.location.area || 'e.g. Bashundhara R/A'} onChange={(area) => updateLocation({ area })} maxLength={80} />
+            {/* 4.2 Overview Description */}
+            <SubBlock
+              id="overview-description"
+              icon={FileText}
+              title="Overview Description"
+              hint={
+                inheritsFromProject && !form.summary.trim()
+                  ? 'Write in Bangla. Required to publish.'
+                  : 'Write in Bangla. Shown below the video in the Overview section and used for search results.'
+              }
+            >
+              <Field label="Description (Bangla) *" htmlFor="summary">
+                <TextArea
+                  id="summary"
+                  lang="bn"
+                  rows={6}
+                  counter={1500}
+                  value={form.summary}
+                  onChange={(s) => update('summary', s)}
+                  placeholder="ফ্ল্যাটের অবস্থান, আয়তন, আলো-বাতাস ও বিশেষ সুবিধাগুলো সংক্ষেপে লিখুন…"
+                />
               </Field>
-              <Field label="City" htmlFor="loc-city">
-                <TextInput id="loc-city" value={form.location.city} placeholder={parentProject?.location.city || 'Dhaka'} onChange={(city) => updateLocation({ city })} maxLength={60} />
-              </Field>
-            </div>
-            <Field label="Full Address" htmlFor="loc-address">
-              <TextInput id="loc-address" value={form.location.address} placeholder={parentProject?.location.address || 'House, road, block…'} onChange={(address) => updateLocation({ address })} maxLength={200} />
-            </Field>
-          </EditorSection>
+            </SubBlock>
 
-          {/* 3. PRICE & SPECS */}
-          <EditorSection id="specs" index="03" title="Price & Specifications">
-            {form.kind === 'single' ? (
-              <div className="space-y-6">
-                {parentProject && ownUnit && (
-                  <div className="rounded-xl border border-[#9A6B3B]/30 bg-[#9A6B3B]/[0.04] p-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="text-sm text-[#3D362E]">
-                      <span className="mono-label block mb-1">Synced from unit {ownUnit.code}</span>
-                      {formatBdt(ownUnit.price)} · {formatNumber(ownUnit.sizeSqft)} sq ft · {ownUnit.beds} bed · {ownUnit.baths} bath · {ownUnit.balconies ?? 0} balcony · Floor {ownUnit.floor} · {ownUnit.facing} · {ownUnit.status}
-                    </div>
-                    <Link to={`/manage/edit/${parentProject.id}`} onClick={confirmLeave} className="btn-quiet !py-2 !text-[10.5px]">
-                      Edit Unit <ArrowUpRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
-                )}
-
-                <div className="grid sm:grid-cols-3 gap-4 items-start">
-                  <Field
-                    label="Price / Range Text (Bangla)"
-                    htmlFor="price-label"
-                    hint="Shown in Bangla font on cards and headers (e.g. ৳ ২.৮৫ কোটি or ৳ ১.৮ কোটি – ২.৫ কোটি)."
-                  >
-                    <TextInput
-                      id="price-label"
-                      lang="bn"
-                      className="font-nakkhatra !text-xl !leading-normal"
-                      value={currentPriceLabel}
-                      placeholder="৳ ২.৮৫ কোটি"
-                      onChange={handlePriceLabelInput}
-                      maxLength={120}
-                    />
-                  </Field>
-                  <Field
-                    label="Price / Min Price (BDT)"
-                    htmlFor="price"
-                    hint="Single price or starting price of range (e.g. 28500000)."
-                  >
-                    <TextInput
-                      id="price"
-                      inputMode="numeric"
-                      value={currentPriceAmount > 0 ? String(currentPriceAmount) : ''}
-                      placeholder="28500000"
-                      onChange={handlePriceAmountInput}
-                    />
-                  </Field>
-                  <Field
-                    label="Max Price (BDT — Optional Range)"
-                    htmlFor="price-max"
-                    hint="Fill to show a price range (e.g. 32000000). Leave empty for single price."
-                  >
-                    <TextInput
-                      id="price-max"
-                      inputMode="numeric"
-                      value={currentMaxPriceAmount > 0 ? String(currentMaxPriceAmount) : ''}
-                      placeholder="32000000 (optional)"
-                      onChange={handleMaxPriceAmountInput}
-                    />
-                  </Field>
-                </div>
-                <div className="flex flex-wrap items-center gap-6">
-                  <Toggle id="price-negotiable" label="Price is negotiable" checked={form.price.negotiable} onChange={(negotiable) => update('price', { ...form.price, negotiable })} />
-                  <Toggle
-                    id="specs-price-as-title"
-                    label="Use price as property title"
-                    hint="Show formatted Bangla price as the main headline instead of property name."
-                    checked={isPriceAsTitle(form)}
-                    onChange={(usePrice) => update('titleMode', usePrice ? 'price' : 'name')}
-                  />
-                </div>
-
-                {!ownUnit && (
-                  <>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <Field label="Area (sq ft)" htmlFor="core-size"><NumberInput id="core-size" min={0} value={form.core.sizeSqft} placeholder="1850" onChange={(sizeSqft) => updateCore({ sizeSqft })} /></Field>
-                      <Field label="Bedrooms" htmlFor="core-beds"><NumberInput id="core-beds" min={0} max={20} value={form.core.beds} placeholder="3" onChange={(beds) => updateCore({ beds })} /></Field>
-                      <Field label="Bathrooms" htmlFor="core-baths"><NumberInput id="core-baths" min={0} max={20} value={form.core.baths} placeholder="3" onChange={(baths) => updateCore({ baths })} /></Field>
-                      <Field label="Balconies" htmlFor="core-balconies"><NumberInput id="core-balconies" min={0} max={20} value={form.core.balconies} placeholder="2" onChange={(balconies) => updateCore({ balconies })} /></Field>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <Field label="Floor" htmlFor="core-floor"><NumberInput id="core-floor" min={0} max={200} value={form.core.floor} placeholder="7" onChange={(floor) => updateCore({ floor })} /></Field>
-                      <Field label="Total Floors" htmlFor="core-total"><NumberInput id="core-total" min={0} max={200} value={form.core.totalFloors} placeholder={parentProject?.core.totalFloors ? String(parentProject.core.totalFloors) : '10'} onChange={(totalFloors) => updateCore({ totalFloors })} /></Field>
-                      <Field label="Car Parking" htmlFor="core-parking"><NumberInput id="core-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} /></Field>
-                      <Field label="Land (katha)" htmlFor="core-land"><NumberInput id="core-land" min={0} step={0.5} value={form.core.landKatha} placeholder="5" onChange={(landKatha) => updateCore({ landKatha })} /></Field>
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-5">
-                      <Field label="Facing" htmlFor="core-facing"><TextInput id="core-facing" value={form.core.facing} placeholder="e.g. South-East" onChange={(facing) => updateCore({ facing })} maxLength={30} /></Field>
-                      {effective.construction !== 'ready' && (
-                        <Field label="Expected Handover" htmlFor="core-handover"><TextInput id="core-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} /></Field>
+            {/* 4.3 Property Details */}
+            <SubBlock
+              id="overview-details"
+              icon={SlidersHorizontal}
+              title="Property Details"
+              hint="Shown in the Property Details specification list beneath the Overview description."
+            >
+              {form.kind === 'single' ? (
+                ownUnit ? (
+                  <p className="text-xs text-[#5C5346]">
+                    Floor, facing, and core unit specifications are synced from <strong>Unit {ownUnit.code}</strong> in{' '}
+                    <strong>{parentProject?.title}</strong>.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    <div className={`grid grid-cols-2 ${isLand ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-4`}>
+                      <Field label="Floor" htmlFor="core-floor">
+                        <NumberInput id="core-floor" min={0} max={200} value={form.core.floor} placeholder="7" onChange={(floor) => updateCore({ floor })} />
+                      </Field>
+                      <Field label="Total Floors" htmlFor="core-total">
+                        <NumberInput
+                          id="core-total"
+                          min={0}
+                          max={200}
+                          value={form.core.totalFloors}
+                          placeholder={parentProject?.core.totalFloors ? String(parentProject.core.totalFloors) : '10'}
+                          onChange={(totalFloors) => updateCore({ totalFloors })}
+                        />
+                      </Field>
+                      <Field label="Car Parking" htmlFor="core-parking">
+                        <NumberInput id="core-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} />
+                      </Field>
+                      {!isLand && (
+                        <Field label="Land (katha)" htmlFor="core-land">
+                          <NumberInput id="core-land" min={0} step={0.5} value={form.core.landKatha} placeholder="5" onChange={(landKatha) => updateCore({ landKatha })} />
+                        </Field>
                       )}
                     </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <Field label="Total Floors" htmlFor="proj-floors"><NumberInput id="proj-floors" min={0} max={200} value={form.core.totalFloors} placeholder="12" onChange={(totalFloors) => updateCore({ totalFloors })} /></Field>
-                  <Field label="Land (katha)" htmlFor="proj-land"><NumberInput id="proj-land" min={0} step={0.5} value={form.core.landKatha} placeholder="10" onChange={(landKatha) => updateCore({ landKatha })} /></Field>
-                  <Field label="Parking per Unit" htmlFor="proj-parking"><NumberInput id="proj-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} /></Field>
-                  {form.construction !== 'ready' && (
-                    <Field label="Expected Handover" htmlFor="proj-handover"><TextInput id="proj-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} /></Field>
-                  )}
-                </div>
-                <div className="grid sm:grid-cols-3 gap-4 items-start">
-                  <Field
-                    label="Project Price / Range Text (Bangla)"
-                    htmlFor="proj-price-label"
-                    hint="Auto-formatted or custom Bangla price/range (e.g. ৳ ১.৮ কোটি – ২.৫ কোটি)."
-                  >
-                    <TextInput
-                      id="proj-price-label"
-                      lang="bn"
-                      className="font-nakkhatra !text-xl !leading-normal"
-                      value={currentPriceLabel}
-                      placeholder="৳ ১.৮ কোটি – ২.৫ কোটি"
-                      onChange={handlePriceLabelInput}
-                      maxLength={120}
-                    />
-                  </Field>
-                  <Field
-                    label="Min / Starting Price (BDT)"
-                    htmlFor="proj-price-amount"
-                    hint="Starting price in BDT (e.g. 18000000). Leave empty to use lowest unit price."
-                  >
-                    <TextInput
-                      id="proj-price-amount"
-                      inputMode="numeric"
-                      value={form.price.amount > 0 ? String(form.price.amount) : ''}
-                      placeholder={effectivePrice(effective).amount > 0 ? String(effectivePrice(effective).amount) : '18000000'}
-                      onChange={handlePriceAmountInput}
-                    />
-                  </Field>
-                  <Field
-                    label="Max Price (BDT — Optional Range)"
-                    htmlFor="proj-price-max"
-                    hint="Fill to display a price range (e.g. 25000000)."
-                  >
-                    <TextInput
-                      id="proj-price-max"
-                      inputMode="numeric"
-                      value={currentMaxPriceAmount > 0 ? String(currentMaxPriceAmount) : ''}
-                      placeholder="25000000 (optional)"
-                      onChange={handleMaxPriceAmountInput}
-                    />
-                  </Field>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-6">
-                    <Toggle id="price-negotiable" label="Prices are negotiable" checked={form.price.negotiable} onChange={(negotiable) => update('price', { ...form.price, negotiable })} />
-                    <Toggle
-                      id="proj-price-as-title"
-                      label="Use price / range as project title"
-                      hint="Display Bangla price or range as the main headline instead of project name."
-                      checked={isPriceAsTitle(form)}
-                      onChange={(usePrice) => update('titleMode', usePrice ? 'price' : 'name')}
-                    />
+                    <div className="grid sm:grid-cols-2 gap-5">
+                      <Field label="Facing" htmlFor="core-facing">
+                        <TextInput id="core-facing" value={form.core.facing} placeholder="e.g. South-East" onChange={(facing) => updateCore({ facing })} maxLength={30} />
+                      </Field>
+                      {effective.construction !== 'ready' && (
+                        <Field label="Expected Handover" htmlFor="core-handover">
+                          <TextInput id="core-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} />
+                        </Field>
+                      )}
+                    </div>
                   </div>
-                  {form.units.some((u) => u.price > 0) && (
-                    <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-1.5 !px-3.5 !text-[10.5px]">
-                      Use Unit Price Range
-                    </button>
+                )
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <Field label="Land (katha)" htmlFor="proj-land">
+                    <NumberInput id="proj-land" min={0} step={0.5} value={form.core.landKatha} placeholder="10" onChange={(landKatha) => updateCore({ landKatha })} />
+                  </Field>
+                  <Field label="Parking per Unit" htmlFor="proj-parking">
+                    <NumberInput id="proj-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} />
+                  </Field>
+                  {form.construction !== 'ready' && (
+                    <Field label="Expected Handover" htmlFor="proj-handover">
+                      <TextInput id="proj-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} />
+                    </Field>
                   )}
                 </div>
-                <div className="pt-4 border-t border-[#181512]/[0.08]">
-                  <UnitsEditor units={form.units} unitPages={unitPages} onCreateUnitPage={handleCreateUnitPage} creatingUnitId={creatingUnitId} onChange={(units) => update('units', units)} />
-                </div>
-              </div>
-            )}
+              )}
+            </SubBlock>
+
+            {/* 4.4 Overview Visuals */}
+            <OverviewVisualsEditor
+              items={form.media.overviewVisuals ?? []}
+              inheritedCount={parentProject?.media.overviewVisuals?.length ?? 0}
+              onChange={(overviewVisuals) => updateMedia({ overviewVisuals })}
+            />
           </EditorSection>
 
-          {/* 4. PHOTOS */}
-          <EditorSection id="media" index="04" title="Photos" intro="The cover photo appears first in the gallery and on listing cards.">
-            <PhotosEditor hero={form.media.hero} gallery={form.media.gallery} inheritedHeroUrl={parentProject?.media.hero.url} onChange={({ hero, gallery }) => updateMedia({ hero, gallery })} />
-          </EditorSection>
+          {/* ── 05. AVAILABLE UNITS (4th on User Panel — Projects Only) */}
+          {isProject && (
+            <EditorSection
+              id="units"
+              index="05"
+              title="Available Units"
+              badge={`${form.units.length} unit${form.units.length === 1 ? '' : 's'}`}
+              intro="Interactive floor-by-floor unit stack shown below Overview on the project page. Create dedicated detail pages for individual units."
+              actions={
+                form.units.some((u) => u.price > 0) ? (
+                  <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-2 !px-3.5 !text-[10.5px]">
+                    Sync Price Range
+                  </button>
+                ) : undefined
+              }
+            >
+              <UnitsEditor
+                units={form.units}
+                unitPages={unitPages}
+                onCreateUnitPage={handleCreateUnitPage}
+                creatingUnitId={creatingUnitId}
+                onChange={(units) => update('units', units)}
+              />
+            </EditorSection>
+          )}
 
-          {/* 5. CONTACT */}
-          <EditorSection id="contact" index="05" title="Contact Information" intro="Shown in the contact card next to the listing.">
-            <ContactEditor value={form.contact} onChange={updateContact} inherited={parentProject?.contact} />
-          </EditorSection>
-
-          {/* 6. PAGE SECTIONS */}
+          {/* ── 05 / 06. PAGE SECTIONS (Exact User Panel Order) ────── */}
           <div id="page-sections" className="scroll-mt-28 flex flex-wrap items-end justify-between gap-4 pt-4">
             <div>
-              <span className="font-mono text-xs text-[#9A6B3B]">06</span>
+              <span className="font-mono text-xs text-[#9A6B3B]">{String(pageSectionsNum).padStart(2, '0')}</span>
               <h2 className="font-display text-2xl text-[#181512]">Page Sections</h2>
-              <p className="mt-1 text-sm text-[#5C5346] max-w-xl">Choose which sections appear on the property page and in what order. Sections without content are hidden automatically.</p>
+              <p className="mt-1 text-sm text-[#5C5346] max-w-xl">
+                Choose which sections appear below {isProject ? 'Available Units' : 'Overview'} and in what order. Sections without content are hidden automatically.
+              </p>
             </div>
             <AddSectionMenu
               sections={sections}
@@ -1255,7 +1831,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
 
           {enabledSections.length === 0 && (
             <div className="rounded-2xl border border-dashed border-[#181512]/15 p-8 text-center text-sm text-[#6E6559]">
-              No optional sections. Use "Add Section" to include floor plans, amenities, location and more.
+              No optional sections. Use &ldquo;Add Section&rdquo; to include amenities, location, legal details and more.
             </div>
           )}
 
@@ -1281,8 +1857,13 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             </EditorSection>
           ))}
 
-          {/* 7. PUBLISHING & LIFECYCLE */}
-          <EditorSection id="publish" index="07" title="Publishing & SEO" intro="Control visibility on the public showcase, search engine metadata, and lifecycle actions.">
+          {/* ── 06 / 07. PUBLISHING & SEO (Admin Only) ─────────────── */}
+          <EditorSection
+            id="publish"
+            index={String(publishNum).padStart(2, '0')}
+            title="Publishing & SEO"
+            intro="Control visibility on the public showcase, search engine metadata, and lifecycle actions."
+          >
             <Field label="Visibility State">
               <Segmented
                 idPrefix="publish-state"
@@ -1401,7 +1982,13 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             </div>
 
             <Field label="Search Title" htmlFor="seo-title" hint="Leave empty to generate from the title and area.">
-              <TextInput id="seo-title" value={form.seo?.title} placeholder={`${displayTitle(effective) || 'Title'} · ${form.location.area || 'Dhaka'} | Jonopod Properties`} onChange={(title) => updateSeo({ title })} maxLength={70} />
+              <TextInput
+                id="seo-title"
+                value={form.seo?.title}
+                placeholder={`${displayTitle(effective) || 'Title'} · ${form.location.area || 'Dhaka'} | Jonopod Properties`}
+                onChange={(title) => updateSeo({ title })}
+                maxLength={70}
+              />
             </Field>
             <Field label="Search Description" htmlFor="seo-desc" hint="Leave empty to use the start of the description.">
               <TextArea id="seo-desc" rows={2} counter={160} value={form.seo?.description} onChange={(description) => updateSeo({ description })} />
@@ -1436,7 +2023,12 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 z-50 bg-[#181512]/45 backdrop-blur-md flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+        <div
+          className="fixed inset-0 z-50 bg-[#181512]/45 backdrop-blur-md flex items-center justify-center p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+        >
           <div className="panel panel-glass max-w-md w-full p-8 text-center space-y-6">
             <div className="w-12 h-12 rounded-full bg-red-500/12 text-red-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
@@ -1448,7 +2040,8 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <p className="text-sm text-[#4A433B] mt-2">
                 {isPersisted ? (
                   <>
-                    Are you sure you wish to permanently delete <strong className="text-[#181512]">"{displayTitle(effective) || form.title || 'Untitled Listing'}"</strong>? This will remove the property from the database and cannot be undone.
+                    Are you sure you wish to permanently delete{' '}
+                    <strong className="text-[#181512]">&ldquo;{displayTitle(effective) || form.title || 'Untitled Listing'}&rdquo;</strong>? This will remove the property from the database and cannot be undone.
                   </>
                 ) : (
                   'Are you sure you wish to discard this unsaved draft? All entered details will be cleared.'
@@ -1461,12 +2054,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               )}
             </div>
             <div className="flex items-center justify-center gap-3">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setShowDeleteModal(false)}
-                className="btn-ghost"
-              >
+              <button type="button" disabled={deleting} onClick={() => setShowDeleteModal(false)} className="btn-ghost">
                 Cancel
               </button>
               <button
@@ -1487,16 +2075,62 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   );
 };
 
-const NavItem: React.FC<{ label: string; active: boolean; onClick: () => void; indent?: boolean }> = ({ label, active, onClick, indent }) => (
+/* ── Sub-components ──────────────────────────────────────────────── */
+
+const SubBlock: React.FC<{
+  id: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  hint?: string;
+  first?: boolean;
+  children: React.ReactNode;
+}> = ({ id, icon: Icon, title, hint, first = false, children }) => (
+  <div id={id} className={`scroll-mt-28 ${first ? '' : 'pt-6 border-t border-[#181512]/[0.08]'} space-y-5`}>
+    <div>
+      <h3 className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-[#181512] font-semibold">
+        <Icon className="w-3.5 h-3.5 text-[#9A6B3B] shrink-0" />
+        <span>{title}</span>
+      </h3>
+      {hint && <p className="mt-1 text-[12px] text-[#6E6559]">{hint}</p>}
+    </div>
+    {children}
+  </div>
+);
+
+const NavGroupLabel: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={`px-3 pb-1 text-[9px] font-mono uppercase tracking-[0.24em] text-[#8C8273] font-semibold ${className}`}>
+    {children}
+  </div>
+);
+
+const NavItem: React.FC<{
+  label: string;
+  active: boolean;
+  parentActive?: boolean;
+  onClick: () => void;
+  indent?: boolean;
+  badge?: string;
+}> = ({ label, active, parentActive, onClick, indent, badge }) => (
   <button
     type="button"
     onClick={onClick}
     aria-current={active ? 'true' : undefined}
-    className={`w-full text-left rounded-lg text-xs transition-colors cursor-pointer truncate ${indent ? 'pl-7 pr-3 py-1.5' : 'px-3 py-2 font-medium'} ${
-      active ? 'bg-[#9A6B3B]/12 text-[#5C3D1E]' : 'text-[#5C5346] hover:text-[#181512] hover:bg-[#181512]/[0.04]'
+    className={`w-full text-left rounded-lg text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+      indent ? 'pl-6 pr-3 py-1.5' : 'px-3 py-2 font-medium'
+    } ${
+      active
+        ? 'bg-[#9A6B3B]/14 text-[#5C3D1E] font-medium'
+        : parentActive
+          ? 'text-[#5C3D1E] hover:bg-[#181512]/[0.04]'
+          : 'text-[#5C5346] hover:text-[#181512] hover:bg-[#181512]/[0.04]'
     }`}
   >
-    {label}
+    <span className="truncate">{label}</span>
+    {badge && (
+      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#181512]/[0.06] text-[#6E6559] shrink-0">
+        {badge}
+      </span>
+    )}
   </button>
 );
 

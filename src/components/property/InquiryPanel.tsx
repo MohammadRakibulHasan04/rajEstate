@@ -5,6 +5,7 @@ import { TourInquiry } from '../../types/property';
 import { useAuth } from '../../context/AuthContext';
 import { isValidEmail, isValidPhone } from '../../lib/contact';
 import { displayTitle, hasCustomName, isPriceAsTitle } from '../../lib/significance';
+import { displayPropertyId } from '../../lib/propertyId';
 
 /** @deprecated import from lib/contact instead. */
 export { telHref, waHref } from '../../lib/contact';
@@ -64,7 +65,7 @@ export const InquiryPanel: React.FC<{ listing: Listing; prefill?: string }> = ({
         email: form.email.trim(),
         phone: form.phone.trim(),
         message: form.message.trim(),
-        propertyId: listing.id,
+        propertyId: displayPropertyId(listing) || listing.id,
         propertyTitle: titleLabel,
       });
       setStatus(ok ? 'sent' : 'error');

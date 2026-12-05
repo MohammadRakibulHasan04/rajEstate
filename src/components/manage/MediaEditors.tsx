@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, Film, Image as ImageIcon, Plus, Star, Trash2 } from 'lucide-react';
-import { MediaImage } from '../../types/listing';
+import { MediaImage, OverviewVisual } from '../../types/listing';
 import { extractEmbedSrc, isImageUrl, parseImageUrls, parseVideoEmbed } from '../../lib/media';
+import { createId } from '../../lib/sections';
 import { Field, TextInput } from './fields';
 
 const ROOM_OPTIONS = ['Exterior', 'Living', 'Dining', 'Bedroom', 'Kitchen', 'Bath', 'Balcony', 'Terrace', 'Aerial', 'Amenities', 'Detail'];
@@ -185,49 +186,6 @@ export const PhotosEditor: React.FC<PhotosProps> = ({ hero, gallery, onChange, i
   );
 };
 
-/* ── Floor plans ───────────────────────────────────────────────── */
-
-export const FloorPlansEditor: React.FC<{ plans: MediaImage[]; onChange: (p: MediaImage[]) => void; hint?: string }> = ({ plans, onChange, hint }) => (
-  <div className="space-y-5">
-    <BulkUrlInput
-      id="plans-add"
-      onAdd={(urls) => onChange([...plans, ...urls.filter((u) => !plans.some((p) => p.url === u)).map((url) => ({ url, caption: '' }))])}
-      buttonLabel="Add Plans"
-      placeholder="https://…/floor-plan.jpg"
-    />
-    {hint && <p className="text-[12px] text-[#6E6559]">{hint}</p>}
-    {plans.length > 0 && (
-      <ul className="grid sm:grid-cols-2 gap-4">
-        {plans.map((plan, i) => (
-          <li key={plan.url + i} className="flex gap-4 items-center rounded-xl border border-[#181512]/10 bg-[#FCFBF8] p-3">
-            <div className="relative w-24 h-20 rounded-lg overflow-hidden bg-white border border-[#181512]/10 shrink-0">
-              <Thumb url={plan.url} alt={plan.caption || 'Floor plan'} contain />
-            </div>
-            <div className="flex-1 min-w-0 space-y-1.5">
-              <TextInput
-                className="!py-1.5 !text-xs"
-                placeholder="Title (e.g. Typical Floor, Unit A)"
-                value={plan.caption}
-                onChange={(caption) => onChange(plans.map((p, j) => (j === i ? { ...p, caption } : p)))}
-                aria-label="Plan title"
-              />
-              <div className="text-[10.5px] font-mono text-[#786F63] truncate">{plan.url}</div>
-            </div>
-            <div className="flex flex-col gap-1">
-              <button type="button" className="p-1.5 text-[#786F63] hover:text-[#181512] disabled:opacity-25 cursor-pointer" disabled={i === 0} onClick={() => onChange(move(plans, i, -1))} aria-label="Move up">
-                <ArrowUp className="w-3.5 h-3.5" />
-              </button>
-              <button type="button" className="p-1.5 text-[#786F63] hover:text-red-600 cursor-pointer" onClick={() => onChange(plans.filter((_, j) => j !== i))} aria-label="Remove plan">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
-);
-
 /* ── Project Overview Video ─────────────────────────────────────── */
 
 export const VideoEditor: React.FC<{
@@ -276,8 +234,8 @@ export const VideoEditor: React.FC<{
           cleanUrl
             ? meta
               ? isProject
-                ? 'Embedded player ready. Shown after Basic Info and before Overview on the project page, and automatically inherited by unit pages.'
-                : 'Embedded player ready. Shown after Basic Info and before the Overview section on the property page.'
+                ? 'Embedded player ready. Shown at the top of the Overview section on the project page, and automatically inherited by unit pages.'
+                : 'Embedded player ready. Shown at the top of the Overview section on the property page.'
               : 'Not a direct embed link — visitors will see a button to open the video.'
             : isProject
               ? 'Paste a YouTube, Vimeo, Google Drive, Facebook, direct MP4 link, or <iframe> embed code for the overall description of this project. Linked apartment unit pages will also inherit this video.'
@@ -339,68 +297,144 @@ export const VideoEditor: React.FC<{
   );
 };
 
-/* ── Satellite Image ────────────────────────────────────────────── */
+/* ── Overview Visual Frames (Generic Heading + Static Photo) ──── */
 
-export const SatelliteImageEditor: React.FC<{
-  image?: MediaImage;
-  inheritedImage?: MediaImage;
-  onChange: (next?: MediaImage) => void;
-}> = ({ image, inheritedImage, onChange }) => {
-  const url = image?.url || '';
-  const caption = image?.caption || '';
-  const previewUrl = url.trim() || inheritedImage?.url?.trim() || '';
-  const isInherited = !url.trim() && Boolean(inheritedImage?.url?.trim());
+const OVERVIEW_VISUAL_PRESETS = ['Floor Plan', 'Satellite Image', 'Site Plan', 'Location Map'];
+
+export const OverviewVisualsEditor: React.FC<{
+  items: OverviewVisual[];
+  onChange: (next: OverviewVisual[]) => void;
+  inheritedCount?: number;
+}> = ({ items, onChange, inheritedCount = 0 }) => {
+  const list = Array.isArray(items) ? items : [];
+
+  const updateAt = (index: number, patch: Partial<OverviewVisual>) => {
+    onChange(list.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  };
+
+  const addItem = (title = '') => {
+    onChange([
+      ...list,
+      {
+        id: createId('ov'),
+        title,
+        url: '',
+      },
+    ]);
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Field label="Satellite Image Link (URL)" htmlFor="satellite-image-url" hint="Paste a direct https:// image URL or /path of the satellite view.">
-          <TextInput
-            id="satellite-image-url"
-            value={url}
-            placeholder={inheritedImage?.url || 'https://…/satellite-view.jpg'}
-            onChange={(nextUrl) =>
-              onChange(nextUrl.trim() || caption.trim() ? { url: nextUrl, ...(caption ? { caption } : {}) } : undefined)
-            }
-          />
-        </Field>
-        <Field label="Caption (Optional)" htmlFor="satellite-image-caption" hint="Optional note shown below the satellite image.">
-          <TextInput
-            id="satellite-image-caption"
-            lang="bn"
-            value={caption}
-            placeholder="যেমন: প্রজেক্টের স্যাটেলাইট ভিউ ও আশেপাশের সংযোগ সড়ক"
-            onChange={(nextCaption) =>
-              onChange(url.trim() || nextCaption.trim() ? { url, ...(nextCaption ? { caption: nextCaption } : {}) } : undefined)
-            }
-          />
-        </Field>
+    <div id="overview-visuals" className="scroll-mt-28 rounded-xl border border-[#181512]/12 bg-[#F6F2EA]/65 p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span className="mono-label flex items-center gap-2 text-[#181512]">
+            <ImageIcon className="w-4 h-4 text-[#9A6B3B]" /> Overview Visuals
+          </span>
+          <p className="mt-1 text-[12px] text-[#6E6559]">
+            Add static photo frames (e.g. Floor Plan, Satellite Image) with a heading to display inside the Overview section.
+          </p>
+        </div>
+        <button type="button" onClick={() => addItem('')} className="btn-quiet !py-2 !px-3.5 !text-[10.5px] shrink-0">
+          <Plus className="w-3.5 h-3.5 text-[#9A6B3B]" /> Add Photo Frame
+        </button>
       </div>
 
-      {previewUrl ? (
-        <div className="rounded-xl border border-[#181512]/12 bg-[#FCFBF8] p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="mono-label text-[#684724]">
-              {isInherited ? 'Inherited Satellite Image Preview (from Project)' : 'Satellite Image Preview'}
-            </span>
-            {url.trim() && (
-              <button
-                type="button"
-                onClick={() => onChange(undefined)}
-                className="btn-quiet !py-1.5 !px-3 !text-[10.5px]"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Remove Image
-              </button>
-            )}
-          </div>
-          <div className="relative aspect-[16/9] max-h-[360px] w-full rounded-lg overflow-hidden border border-[#181512]/10 bg-[#EAE3D7]">
-            <Thumb url={previewUrl} alt={caption || 'Satellite view'} />
-          </div>
+      {/* Quick preset headings */}
+      <div className="flex flex-wrap gap-2">
+        {OVERVIEW_VISUAL_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            onClick={() => addItem(preset)}
+            className="chip !py-1.5 !px-3 !normal-case !tracking-normal !font-sans !text-xs"
+          >
+            <Plus className="w-3 h-3 text-[#9A6B3B]" /> {preset}
+          </button>
+        ))}
+      </div>
+
+      {list.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#181512]/15 bg-white/70 p-5 text-xs text-[#786F63]">
+          {inheritedCount > 0
+            ? `Inheriting ${inheritedCount} overview visual${inheritedCount === 1 ? '' : 's'} from the parent project. Add items above to override.`
+            : 'No overview visuals added yet. Click a quick heading above (like Floor Plan or Satellite Image) or "Add Photo Frame".'}
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-[#181512]/15 bg-[#F6F2EA]/50 p-6 text-center text-xs text-[#786F63]">
-          No satellite image added yet. Paste an image URL above to display a satellite view section on the property page.
-        </div>
+        <ul className="space-y-3">
+          {list.map((item, i) => (
+            <li
+              key={item.id || `${item.url}-${i}`}
+              className="rounded-xl border border-[#181512]/10 bg-white p-3.5 grid sm:grid-cols-[128px_1fr_auto] gap-4 items-start"
+            >
+              <div className="relative aspect-[4/3] w-full sm:w-[128px] rounded-lg overflow-hidden border border-[#181512]/10 bg-[#FAF7F2] shrink-0">
+                {item.url.trim() ? (
+                  <Thumb url={item.url} alt={item.title || `Overview visual ${i + 1}`} contain />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center text-[#8C8275]">
+                    <ImageIcon className="w-5 h-5 opacity-50" />
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5 min-w-0">
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <TextInput
+                    className="!py-2 !text-xs"
+                    placeholder="Heading / Title (e.g. Floor Plan, Satellite Image)"
+                    value={item.title}
+                    onChange={(title) => updateAt(i, { title })}
+                    aria-label="Visual heading"
+                    maxLength={80}
+                  />
+                  <TextInput
+                    className="!py-2 !text-xs"
+                    placeholder="Caption (optional)"
+                    value={item.caption || ''}
+                    onChange={(caption) => updateAt(i, { caption: caption || undefined })}
+                    aria-label="Visual caption"
+                    maxLength={160}
+                  />
+                </div>
+                <TextInput
+                  className="!py-2 !text-xs"
+                  placeholder="Photo URL (https://… or /listings/…)"
+                  value={item.url}
+                  onChange={(url) => updateAt(i, { url })}
+                  aria-label="Visual photo URL"
+                />
+              </div>
+
+              <div className="flex sm:flex-col items-center justify-end gap-1">
+                <button
+                  type="button"
+                  className="p-1.5 text-[#786F63] hover:text-[#181512] disabled:opacity-25 cursor-pointer"
+                  disabled={i === 0}
+                  onClick={() => onChange(move(list, i, -1))}
+                  aria-label="Move visual up"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="p-1.5 text-[#786F63] hover:text-[#181512] disabled:opacity-25 cursor-pointer"
+                  disabled={i === list.length - 1}
+                  onClick={() => onChange(move(list, i, 1))}
+                  aria-label="Move visual down"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="p-1.5 text-[#786F63] hover:text-red-600 cursor-pointer"
+                  onClick={() => onChange(list.filter((_, j) => j !== i))}
+                  aria-label="Remove visual"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

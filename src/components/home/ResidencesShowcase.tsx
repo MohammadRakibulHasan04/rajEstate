@@ -493,23 +493,21 @@ export const ResidencesShowcase: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setFilter('all')}
-              className={`chip cursor-pointer ${
-                filter === 'all'
-                  ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
-                  : ''
-              }`}
+              className={`chip cursor-pointer ${filter === 'all'
+                ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
+                : ''
+                }`}
             >
-              All Residences ({listings.length})
+              All Residences
             </button>
 
             {listings.some((l) => l.kind === 'project') && (
               <button
                 onClick={() => setFilter('projects')}
-                className={`chip cursor-pointer ${
-                  filter === 'projects'
-                    ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
-                    : ''
-                }`}
+                className={`chip cursor-pointer ${filter === 'projects'
+                  ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
+                  : ''
+                  }`}
               >
                 Multi-Unit Projects
               </button>
@@ -519,11 +517,10 @@ export const ResidencesShowcase: React.FC = () => {
               <button
                 key={cat}
                 onClick={() => setFilter(cat)}
-                className={`chip cursor-pointer ${
-                  filter === cat
-                    ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
-                    : ''
-                }`}
+                className={`chip cursor-pointer ${filter === cat
+                  ? '!border-[#9A6B3B] !bg-[#9A6B3B]/15 !text-[#5C3D1E] font-medium'
+                  : ''
+                  }`}
               >
                 {CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS] || cat}
               </button>
@@ -531,40 +528,7 @@ export const ResidencesShowcase: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {filtered.length > 1 && (
-              <div
-                className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F8F5EE] border border-[#181512]/10"
-                role="navigation"
-                aria-label="Residence stack navigation"
-              >
-                <span className="inline-flex items-center gap-1 px-2 text-[9.5px] font-mono tracking-[0.18em] uppercase text-[#786F63]">
-                  <Layers className="w-3 h-3 text-[#9A6B3B]" />
-                  <span className="hidden sm:inline">Stack</span>
-                </span>
-                {filtered.map((item, idx) => {
-                  const isCurrent = activeCardIdx === idx;
-                  return (
-                    <button
-                      key={item.id || item.slug}
-                      type="button"
-                      onClick={() => scrollToCard(idx)}
-                      title={`Jump to ${item.title}`}
-                      className={`w-6 h-6 rounded-full font-mono text-[10px] font-semibold transition-all duration-300 cursor-pointer flex items-center justify-center ${
-                        isCurrent
-                          ? 'bg-[#181512] text-[#FAF7F2] shadow-xs'
-                          : 'text-[#6E6559] hover:text-[#181512] hover:bg-[#181512]/[0.06]'
-                      }`}
-                    >
-                      {String(idx + 1).padStart(2, '0')}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <span className="mono-label hidden md:inline text-[#786F63]">
-              Showing {filtered.length} of {listings.length} residences
-            </span>
+            {/* Stack number indicators and residence count removed as requested */}
           </div>
         </div>
 
@@ -603,9 +567,8 @@ export const ResidencesShowcase: React.FC = () => {
                     style={{
                       zIndex: 10 + index,
                     }}
-                    className={`will-change-transform ${
-                      isLast ? 'mb-0' : 'mb-28 sm:mb-36 md:mb-44 lg:mb-0'
-                    }`}
+                    className={`will-change-transform ${isLast ? 'mb-0' : 'mb-28 sm:mb-36 md:mb-44 lg:mb-0'
+                      }`}
                   >
                     <div
                       ref={(el) => {

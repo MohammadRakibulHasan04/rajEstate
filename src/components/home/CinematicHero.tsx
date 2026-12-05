@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowUpRight, Compass, KeyRound, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Compass, KeyRound, ShieldCheck, TrendingUp } from 'lucide-react';
 import bgImg from '../../assets/hero-images/bg.webp';
 import fgImg from '../../assets/hero-images/fg.webp';
 
@@ -12,8 +12,6 @@ export interface CinematicHeroProps {
   ready?: boolean;
   onExplore: () => void;
 }
-
-const HERO_TAGLINE_WORDS = ['রাজশাহীতে', 'প্রপার্টি', 'খোঁজা', 'হোক', 'আরও', 'সহজ!'] as const;
 
 const HERO_CARDS = [
   {
@@ -41,11 +39,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
   const sectionRef = useRef<HTMLElement>(null);
   const bgLayerRef = useRef<HTMLDivElement>(null);
   const bgImgRef = useRef<HTMLImageElement>(null);
-  const taglineWrapRef = useRef<HTMLDivElement>(null);
-  const taglineRef = useRef<HTMLDivElement>(null);
-  const taglineWordWrapRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const taglineWordBaseRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const taglineWordFillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const titlePrimaryWrapRef = useRef<HTMLDivElement>(null);
   const titlePrimaryTextRef = useRef<HTMLSpanElement>(null);
   const titleSecondaryWrapRef = useRef<HTMLDivElement>(null);
@@ -69,10 +62,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
       : null;
     const yBgTo = bgImgRef.current
       ? gsap.quickTo(bgImgRef.current, 'y', { duration: 0.55, ease: 'power2.out' })
-      : null;
-
-    const xTaglineTo = taglineRef.current
-      ? gsap.quickTo(taglineRef.current, 'x', { duration: 0.5, ease: 'power2.out' })
       : null;
 
     const xPrimaryTo = titlePrimaryTextRef.current
@@ -101,7 +90,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
 
       xBgTo?.(-nx * 8);
       yBgTo?.(-ny * 6);
-      xTaglineTo?.(-nx * 12);
       xPrimaryTo?.(-nx * 14);
       xSecondaryTo?.(-nx * 10);
       xFgTo?.(nx * 8);
@@ -110,7 +98,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
     const onPointerLeave = () => {
       xBgTo?.(0);
       yBgTo?.(0);
-      xTaglineTo?.(0);
       xPrimaryTo?.(0);
       xSecondaryTo?.(0);
       xFgTo?.(0);
@@ -133,10 +120,14 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
 
     const ctx = gsap.context(() => {
       gsap.set(bgLayerRef.current, { scale: 1.06, yPercent: 0, force3D: true });
-      gsap.set(taglineWrapRef.current, { yPercent: 0, force3D: true });
       gsap.set(titlePrimaryWrapRef.current, { yPercent: 0, force3D: true });
       gsap.set(titleSecondaryWrapRef.current, { yPercent: 0, force3D: true });
-      gsap.set(fgLayerRef.current, { yPercent: 12, scale: 1, force3D: true });
+      gsap.set(fgLayerRef.current, {
+        yPercent: 2,
+        scale: 1,
+        transformOrigin: '50% 100%',
+        force3D: true,
+      });
 
       const tl = gsap.timeline({
         defaults: { ease: 'none', force3D: true },
@@ -161,61 +152,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
         0
       );
 
-      // Layer 10: Tagline stays clearly visible in upper sky while highlighting & bolding left-to-right
-      tl.fromTo(
-        taglineWrapRef.current,
-        { yPercent: 0 },
-        { yPercent: 24, duration: 1 },
-        0
-      );
-
-      const wordWraps = taglineWordWrapRefs.current.filter(Boolean);
-      const wordBases = taglineWordBaseRefs.current.filter(Boolean);
-      const wordFills = taglineWordFillRefs.current.filter(Boolean);
-
-      if (wordBases.length > 0) {
-        tl.fromTo(
-          wordBases,
-          { clipPath: 'inset(-25% 0% -25% 0%)' },
-          {
-            clipPath: 'inset(-25% 0% -25% 100%)',
-            duration: 0.16,
-            stagger: 0.12,
-            ease: 'none',
-          },
-          0.02
-        );
-      }
-
-      if (wordFills.length > 0) {
-        tl.fromTo(
-          wordFills,
-          { clipPath: 'inset(-25% 100% -25% 0%)' },
-          {
-            clipPath: 'inset(-25% 0% -25% 0%)',
-            duration: 0.16,
-            stagger: 0.12,
-            ease: 'none',
-          },
-          0.02
-        );
-      }
-
-      if (wordWraps.length > 0) {
-        tl.fromTo(
-          wordWraps,
-          { scale: 0.96, y: 2 },
-          {
-            scale: 1.05,
-            y: -1,
-            duration: 0.18,
-            stagger: 0.12,
-            ease: 'power1.out',
-          },
-          0.02
-        );
-      }
-
       // Layer 1A: 'Jonopod' in white ITC Bauhaus parallaxes DOWNWARD behind the transparent building
       tl.fromTo(
         titlePrimaryWrapRef.current,
@@ -232,11 +168,11 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
         0
       );
 
-      // Layer 2: Foreground transparent building rises UPWARD and scales forward in front of 'Jonopod Properties'
+      // Layer 2: Foreground building + lawn rises UPWARD and scales forward from bottom edge
       tl.fromTo(
         fgLayerRef.current,
-        { yPercent: 12, scale: 1 },
-        { yPercent: -2, scale: 1.06, duration: 1 },
+        { yPercent: 2, scale: 1 },
+        { yPercent: 0, scale: 1.08, duration: 1 },
         0
       );
     }, section);
@@ -253,22 +189,16 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
       const tl = gsap.timeline({ defaults: { ease: 'expo.out', force3D: true } });
 
       tl.fromTo(
-        taglineRef.current,
-        { y: 16, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 1.0 },
-        0.02
+        titlePrimaryTextRef.current,
+        { yPercent: 28, autoAlpha: 0 },
+        { yPercent: 0, autoAlpha: 1, duration: 1.1 },
+        0.06
       )
-        .fromTo(
-          titlePrimaryTextRef.current,
-          { yPercent: 28, autoAlpha: 0 },
-          { yPercent: 0, autoAlpha: 1, duration: 1.1 },
-          0.08
-        )
         .fromTo(
           titleSecondaryTextRef.current,
           { yPercent: 32, autoAlpha: 0 },
           { yPercent: 0, autoAlpha: 1, duration: 1.1 },
-          0.14
+          0.12
         )
         .fromTo(
           fgImgRef.current,
@@ -310,53 +240,10 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
         </div>
 
         {/* =====================================================================
-            LAYER 1 (z-10): SCROLL-HIGHLIGHTED TAGLINE + WHITE 'Jonopod' + 'Properties'
+            LAYER 1 (z-10): WHITE 'Jonopod' + 'Properties'
             Strictly BEHIND fg.webp
         ====================================================================== */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center pt-[10.5vh] sm:pt-[11vh] md:pt-[11.5vh] px-4">
-          <div
-            ref={taglineWrapRef}
-            className="mb-3 sm:mb-4 md:mb-5 flex flex-col items-center will-change-transform"
-          >
-            <div
-              ref={taglineRef}
-              aria-label="রাজশাহীতে প্রপার্টি খোঁজা হোক আরও সহজ!"
-              className="inline-flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 md:gap-x-4 gap-y-1 font-sans text-2xl sm:text-3xl md:text-4xl lg:text-[2.65rem] xl:text-[2.95rem] leading-[1.28] tracking-[0.01em] text-center"
-            >
-              {HERO_TAGLINE_WORDS.map((word, idx) => (
-                <span
-                  key={word}
-                  ref={(el) => {
-                    taglineWordWrapRefs.current[idx] = el;
-                  }}
-                  className="relative inline-block will-change-transform"
-                >
-                  {/* Base initial black state */}
-                  <span
-                    ref={(el) => {
-                      taglineWordBaseRefs.current[idx] = el;
-                    }}
-                    style={{ clipPath: 'inset(-25% 0% -25% 0%)' }}
-                    className="block font-bold text-[#181512] select-none"
-                  >
-                    {word}
-                  </span>
-                  {/* Left-to-right scroll-scrubbed white fill */}
-                  <span
-                    ref={(el) => {
-                      taglineWordFillRefs.current[idx] = el;
-                    }}
-                    aria-hidden="true"
-                    style={{ clipPath: 'inset(-25% 100% -25% 0%)' }}
-                    className="absolute inset-0 font-bold text-white [text-shadow:0_6px_26px_rgba(8,38,94,0.38)]"
-                  >
-                    {word}
-                  </span>
-                </span>
-              ))}
-            </div>
-          </div>
-
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center pt-[13vh] sm:pt-[13.5vh] md:pt-[14vh] px-4">
           <h1 className="w-full flex flex-col items-center text-center">
             <div
               ref={titlePrimaryWrapRef}
@@ -366,7 +253,7 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
               <span
                 ref={titlePrimaryTextRef}
                 style={{ fontFamily: "'ITC Bauhaus', 'itc bauhaus', 'itc bauhuas', sans-serif" }}
-                className="block font-bauhaus font-bold text-white text-[14.5vw] sm:text-[13.8vw] md:text-[12.8vw] lg:text-[12vw] leading-[0.82] tracking-[-0.015em] whitespace-nowrap [text-shadow:0_8px_30px_rgba(8,38,94,0.28)]"
+                className="block font-bauhaus font-bold text-white text-[18vw] sm:text-[13.8vw] md:text-[12.8vw] lg:text-[12vw] leading-[0.82] tracking-[-0.015em] whitespace-nowrap [text-shadow:0_8px_30px_rgba(8,38,94,0.28)]"
               >
                 Jonopod
               </span>
@@ -380,7 +267,7 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
               <span
                 ref={titleSecondaryTextRef}
                 style={{ fontFamily: "'ITC Bauhaus', 'itc bauhaus', 'itc bauhuas', sans-serif" }}
-                className="block font-bauhaus font-bold text-white text-[10vw] sm:text-[9.5vw] md:text-[8.8vw] lg:text-[8.2vw] leading-[0.86] tracking-[0.015em] whitespace-nowrap [text-shadow:0_8px_28px_rgba(8,38,94,0.28)]"
+                className="block font-bauhaus font-bold text-white text-[13vw] sm:text-[9.5vw] md:text-[8.8vw] lg:text-[8.2vw] leading-[0.86] tracking-[0.015em] whitespace-nowrap [text-shadow:0_8px_28px_rgba(8,38,94,0.28)]"
               >
                 Properties
               </span>
@@ -406,6 +293,7 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
             className="h-full w-full object-cover object-bottom"
             draggable={false}
           />
+
           {/* Subtle bottom vignette for seamless grounding */}
           <div
             aria-hidden="true"
@@ -416,30 +304,62 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
 
       {/* =====================================================================
           BRIDGE BAR (z-30): STRADDLES 50% IN HERO & 50% IN PHILOSOPHY SECTION
+          MOBILE (< md): FULL-WIDTH ROUNDED WHITE SHEET OVERLAPPING HERO BOTTOM
+          DESKTOP (md+): ARCHITECTURAL WHITE ARCH WITH S-CURVE CUTOUT WINGS
       ====================================================================== */}
       <div className="relative z-30 h-0 w-full select-none">
-        <div className="pointer-events-none absolute inset-x-0 top-0 -translate-y-1/2 flex justify-center px-4 sm:px-6">
-          <div
-            ref={bottomDockRef}
-            className="pointer-events-auto w-full max-w-4xl rounded-lg sm:rounded-xl bg-[#FAF9F6] border border-[#181512]/10 shadow-[0_22px_55px_-12px_rgba(15,23,42,0.28)] px-3 py-2 sm:px-4 sm:py-2.5 md:px-5 md:py-3"
-          >
-            <div className="grid grid-cols-2 md:grid-cols-4 items-center gap-y-2 md:gap-y-0 md:divide-x md:divide-[#181512]/10">
-              {HERO_CARDS.map(({ title, Icon }) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={onExplore}
-                  className="group flex items-center justify-center gap-3 px-3 sm:px-5 py-2 text-center transition-colors cursor-pointer rounded-md md:rounded-none hover:bg-[#181512]/[0.03] md:hover:bg-transparent"
-                >
-                  <span className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-[#181512]/[0.06] group-hover:bg-[#181512] text-[#181512] group-hover:text-white transition-colors duration-300">
-                    <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-                  </span>
+        <div className="pointer-events-none absolute inset-x-0 top-0 -translate-y-1/2 flex justify-center px-0 md:px-6 overflow-x-clip">
+          <div className="relative w-full md:max-w-4xl pt-3.5 pb-2 px-3.5 sm:pt-4 sm:pb-3 sm:px-4 md:py-3 md:px-3.5">
+            {/* Upper 50% white backdrop projecting into bottom of Hero:
+                rounded full-width sheet on mobile, flat arch + S-curve wings on md+ */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[calc(50%+2px)] rounded-t-[26px] sm:rounded-t-[30px] md:rounded-t-none bg-[#ffffff]"
+            >
+              {/* Left Curved White Cutout Wing (Desktop / Tablet md+) */}
+              <svg
+                className="hidden md:block absolute right-full bottom-0 -mr-px h-full md:w-16 lg:w-24 text-[#ffffff] fill-current"
+                viewBox="0 0 80 64"
+                preserveAspectRatio="none"
+                shapeRendering="geometricPrecision"
+              >
+                <path d="M 0,64 C 38,64 42,0 80,0 L 80,64 Z" />
+              </svg>
 
-                  <span className="font-sans text-sm sm:text-base font-semibold tracking-tight text-[#181512] group-hover:text-[#9A6B3B] transition-colors">
-                    {title}
-                  </span>
-                </button>
-              ))}
+              {/* Right Curved White Cutout Wing (Desktop / Tablet md+) */}
+              <svg
+                className="hidden md:block absolute left-full bottom-0 -ml-px h-full md:w-16 lg:w-24 text-[#ffffff] fill-current"
+                viewBox="0 0 80 64"
+                preserveAspectRatio="none"
+                shapeRendering="geometricPrecision"
+              >
+                <path d="M 0,0 C 38,0 42,64 80,64 L 0,64 Z" />
+              </svg>
+            </div>
+
+            {/* Interactive Bridge Bar */}
+            <div
+              ref={bottomDockRef}
+              className="pointer-events-auto relative z-10 w-full rounded-xl sm:rounded-[14px] md:rounded-xl bg-[#FAF9F6] border border-[#181512]/10 shadow-[0_18px_45px_-14px_rgba(15,23,42,0.18)] md:shadow-[0_22px_55px_-12px_rgba(15,23,42,0.28)] px-3 py-2 sm:px-4 sm:py-2.5 md:px-5 md:py-3"
+            >
+              <div className="grid grid-cols-2 md:grid-cols-4 items-center gap-y-2 md:gap-y-0 md:divide-x md:divide-[#181512]/10">
+                {HERO_CARDS.map(({ title, Icon }) => (
+                  <button
+                    key={title}
+                    type="button"
+                    onClick={onExplore}
+                    className="group flex items-center justify-center gap-3 px-2 sm:px-5 py-2 text-left md:text-center transition-colors cursor-pointer rounded-md md:rounded-none hover:bg-[#181512]/[0.03] md:hover:bg-transparent"
+                  >
+                    <span className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-[#181512]/[0.06] group-hover:bg-[#181512] text-[#181512] group-hover:text-white transition-colors duration-300">
+                      <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                    </span>
+
+                    <span className="w-14 sm:w-16 md:w-auto whitespace-nowrap font-sans text-sm sm:text-base font-semibold tracking-tight text-[#181512] group-hover:text-[#9A6B3B] transition-colors">
+                      {title}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

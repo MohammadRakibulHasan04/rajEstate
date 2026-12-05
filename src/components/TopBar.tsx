@@ -46,11 +46,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-40 w-full transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        scrolled
+      className={`fixed top-0 inset-x-0 z-40 w-full transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${scrolled
           ? 'is-scrolled backdrop-blur-xl bg-[#ffffff]/92 border-b border-[#181512]/[0.09] shadow-[0_10px_30px_-16px_rgba(24,21,18,0.08)]'
           : 'bg-transparent border-b border-transparent shadow-none'
-      } ${hidden ? '-translate-y-full' : 'translate-y-0'}`}
+        } ${hidden ? '-translate-y-full' : 'translate-y-0'}`}
     >
       <div className="px-6 md:px-12 lg:px-20 h-20 flex items-center justify-between">
         <a
@@ -70,9 +69,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         </a>
 
         <nav
-          className={`hidden md:flex items-center gap-9 text-[10.5px] font-mono tracking-[0.26em] uppercase transition-colors duration-500 ${
-            scrolled ? 'text-[#4A433B]' : 'text-[#181512]'
-          }`}
+          className={`hidden md:flex items-center gap-9 text-[10.5px] font-mono tracking-[0.26em] uppercase transition-colors duration-500 ${scrolled ? 'text-[#4A433B]' : 'text-[#181512]'
+            }`}
         >
           {NAV_ITEMS.map((item) => (
             <button
@@ -100,11 +98,10 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             id="saved-drawer-btn"
             onClick={onOpenSavedDrawer}
-            className={`relative p-2.5 rounded-full border transition-colors cursor-pointer ${
-              scrolled
+            className={`relative p-2.5 rounded-full border transition-colors cursor-pointer ${scrolled
                 ? 'border-[#181512]/15 bg-[#ffffff] text-[#3D362E] hover:text-[#181512] hover:border-[#9A6B3B]/60'
                 : 'border-[#181512]/20 bg-white/25 backdrop-blur-sm text-[#181512] hover:bg-white/45 hover:border-[#181512]/40'
-            }`}
+              }`}
             title="Saved Portfolio Properties"
           >
             <Bookmark className="w-4 h-4" />

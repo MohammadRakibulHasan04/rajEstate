@@ -8,6 +8,7 @@ import { isValidEmail, isValidPhone } from './contact';
 import { isImageUrl, isSafeHttpUrl, videoEmbedUrl } from './media';
 import { resolveSections } from './sections';
 import { effectivePrice } from './significance';
+import { isValidPropertyId } from './propertyId';
 
 export type ValidationIntent = 'draft' | 'publish';
 
@@ -30,27 +31,30 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   /* Identity */
   const usePriceTitle = form.titleMode === 'price';
   if (usePriceTitle) {
-    if (form.title.trim().length > 160) add('basics', 'Property name must be 160 characters or fewer.');
+    if (form.title.trim().length > 160) add('header-title', 'Property name must be 160 characters or fewer.');
     const hasPrice = effectivePrice(effective).amount > 0 || Boolean(effective.price.label?.trim());
     if (!hasPrice) {
-      add('basics', 'Enter a price (or switch to Name as Title) so the property has a headline.');
+      add('header-title', 'Enter a price (or switch to Name as Title) so the property has a headline.');
     }
   } else {
-    if (!form.title.trim()) add('basics', 'Title is required.');
-    else if (form.title.trim().length > 160) add('basics', 'Title must be 160 characters or fewer.');
+    if (!form.title.trim()) add('header-title', 'Title is required.');
+    else if (form.title.trim().length > 160) add('header-title', 'Title must be 160 characters or fewer.');
   }
   if (!SLUG_RE.test(form.slug)) add('basics', 'URL slug may only use lowercase letters, numbers and hyphens (max 80).');
+  if (form.propertyId?.trim() && !isValidPropertyId(form.propertyId)) {
+    add('basics', 'Property ID must be 3 letters followed by a number between 100000 and 900000 (e.g. JNP482915).');
+  }
 
   /* Numbers */
-  if (form.price.amount < 0) add('specs', 'Price cannot be negative.');
-  if (form.price.maxAmount !== undefined && form.price.maxAmount < 0) add('specs', 'Max price cannot be negative.');
+  if (form.price.amount < 0) add('header-title', 'Price cannot be negative.');
+  if (form.price.maxAmount !== undefined && form.price.maxAmount < 0) add('header-title', 'Max price cannot be negative.');
   if (form.price.maxAmount && form.price.amount > 0 && form.price.maxAmount < form.price.amount) {
-    add('specs', 'Max price must be greater than or equal to the minimum price.');
+    add('header-title', 'Max price must be greater than or equal to the minimum price.');
   }
   if (form.kind === 'project') {
     const codes = form.units.map((u) => u.code.trim().toLowerCase()).filter(Boolean);
-    if (new Set(codes).size !== codes.length) add('specs', 'Unit codes must be unique.');
-    if (form.units.some((u) => !u.code.trim())) add('specs', 'Every unit needs a code (e.g. 7A).');
+    if (new Set(codes).size !== codes.length) add('units', 'Unit codes must be unique.');
+    if (form.units.some((u) => !u.code.trim())) add('units', 'Every unit needs a code (e.g. 7A).');
   }
 
   /* Contact formats */
@@ -61,14 +65,14 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
 
   /* Links */
   if (form.media.hero.url.trim() && !isImageUrl(form.media.hero.url)) add('media', 'Cover photo must be an https:// link or a /path on this site.');
-  if (form.media.satelliteImage?.url?.trim() && !isImageUrl(form.media.satelliteImage.url)) {
-    add('section-satellite', 'Satellite image must be a valid https:// link or a /path on this site.');
+  if ((form.media.overviewVisuals ?? []).some((v) => v.url.trim() && !isImageUrl(v.url))) {
+    add('overview-visuals', 'Every overview visual image must be a valid https:// link or a /path on this site.');
   }
   if (form.location.mapEmbedUrl?.trim() && !isSafeHttpUrl(form.location.mapEmbedUrl)) {
     add('section-location', 'Map embed must be a valid https:// link.');
   }
   if (form.media.videoUrl?.trim() && !videoEmbedUrl(form.media.videoUrl) && !isSafeHttpUrl(form.media.videoUrl)) {
-    add('basics', 'Project overview video link must be a valid URL or embed code.');
+    add('project-video', 'Project overview video link must be a valid URL or embed code.');
   }
 
   /* Custom sections */
@@ -79,11 +83,11 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   }
 
   if (intent === 'publish') {
-    if (!effective.summary.trim()) add('basics', 'A description is required before publishing.');
+    if (!effective.summary.trim()) add('overview-description', 'A description is required before publishing.');
     if (!effective.location.area.trim()) add('location', 'Area is required before publishing.');
     if (!effective.media.hero.url.trim()) add('media', 'A cover photo is required before publishing.');
     if (!effective.contact.phone.trim()) add('contact', 'A contact phone number is required before publishing.');
-    if (form.kind === 'project' && form.units.length === 0) add('specs', 'Add at least one unit before publishing a project.');
+    if (form.kind === 'project' && form.units.length === 0) add('units', 'Add at least one unit before publishing a project.');
   }
 
   return issues;

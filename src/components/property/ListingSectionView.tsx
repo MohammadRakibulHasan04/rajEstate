@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Building2, Check, FileCheck2, ShieldCheck } from 'lucide-react';
+import React from 'react';
+import { Building2, Check, Clock, FileCheck2, ShieldCheck } from 'lucide-react';
 import { Listing, ListingSection } from '../../types/listing';
 import { getAmenityIconMeta, normalizeAmenities, toBanglaAmenityDetail, toBanglaAmenityLabel } from '../../lib/amenities';
 import { customFacts } from '../../lib/significance';
@@ -13,12 +13,10 @@ import { ProjectVideoSection } from './ProjectVideoSection';
 interface Props {
   listing: Listing;
   section: ListingSection;
-  onOpenPlan: (index: number) => void;
-  onOpenSatellite?: () => void;
 }
 
 /** Renders one admin-configured section of the detail page. */
-export const ListingSectionView: React.FC<Props> = ({ listing, section, onOpenPlan, onOpenSatellite }) => {
+export const ListingSectionView: React.FC<Props> = ({ listing, section }) => {
   const id = publicSectionId(section);
 
   switch (section.type) {
@@ -28,12 +26,6 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section, onOpenPl
           <DetailList items={customFacts(listing).map((f) => ({ key: f.key, label: f.label, value: f.value }))} />
         </PageSection>
       );
-
-    case 'floorPlans':
-      return <FloorPlans id={id} listing={listing} onOpen={onOpenPlan} />;
-
-    case 'satellite':
-      return <SatelliteView id={id} listing={listing} onOpen={onOpenSatellite} />;
 
     case 'amenities': {
       const amenities = normalizeAmenities(listing.amenities).filter((a) => a.label.trim());
@@ -94,6 +86,9 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section, onOpenPl
       );
     }
 
+    case 'verification':
+      return <VerificationView id={id} listing={listing} />;
+
     case 'progress':
       return <Progress id={id} listing={listing} />;
 
@@ -118,62 +113,68 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section, onOpenPl
   }
 };
 
-const FloorPlans: React.FC<{ id: string; listing: Listing; onOpen: (i: number) => void }> = ({ id, listing, onOpen }) => {
-  const plans = listing.media.floorPlans.filter((p) => isImageUrl(p.url));
-  const [active, setActive] = useState(0);
-  const plan = plans[Math.min(active, plans.length - 1)];
-  if (!plan) return null;
-  return (
-    <PageSection id={id} title={SECTION_META.floorPlans.label}>
-      {plans.length > 1 && (
-        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Floor plans">
-          {plans.map((p, i) => (
-            <button key={p.url + i} type="button" role="tab" aria-selected={i === active} className="chip" data-active={i === active} onClick={() => setActive(i)}>
-              {p.caption || `Plan ${i + 1}`}
-            </button>
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        id="floorplan-open"
-        onClick={() => onOpen(listing.media.floorPlans.indexOf(plan))}
-        className="block w-full rounded-2xl overflow-hidden border border-[#181512]/12 bg-white p-4 md:p-6 cursor-zoom-in group"
-        aria-label={`Enlarge ${plan.caption || 'floor plan'}`}
-      >
-        <img src={plan.url} alt={plan.caption || 'Floor plan'} loading="lazy" className="w-full max-h-[620px] object-contain transition-transform duration-700 group-hover:scale-[1.01]" />
-      </button>
-      {plan.caption && plans.length === 1 && <p className="mt-3 text-sm text-[#6E6559]">{plan.caption}</p>}
-    </PageSection>
-  );
-};
+function formatVerificationDate(iso?: string): string {
+  if (!iso) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return iso;
+  const dt = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
-const SatelliteView: React.FC<{ id: string; listing: Listing; onOpen?: () => void }> = ({ id, listing, onOpen }) => {
-  const sat = listing.media.satelliteImage;
-  if (!sat || !isImageUrl(sat.url)) return null;
+const VerificationView: React.FC<{ id: string; listing: Listing }> = ({ id, listing }) => {
+  const items = (listing.verification ?? []).filter((v) => v.label.trim());
+  if (!items.length) return null;
+
   return (
-    <PageSection id={id} title={SECTION_META.satellite.label}>
-      <button
-        type="button"
-        id="satellite-open"
-        onClick={() => onOpen?.()}
-        className="block w-full rounded-2xl overflow-hidden border border-[#181512]/12 bg-white p-3 md:p-4 cursor-zoom-in group shadow-[0_14px_38px_-18px_rgba(24,21,18,0.12)]"
-        aria-label={`Enlarge ${sat.caption || 'satellite image'}`}
-      >
-        <div className="relative overflow-hidden rounded-xl bg-[#EAE3D7]">
-          <img
-            src={sat.url}
-            alt={sat.caption || `${listing.title} satellite view`}
-            loading="lazy"
-            className="w-full max-h-[620px] object-cover transition-transform duration-700 group-hover:scale-[1.015]"
-          />
-        </div>
-      </button>
-      {sat.caption && (
-        <p lang="bn" className="mt-3 text-sm font-bn text-[#6E6559]">
-          {sat.caption}
-        </p>
-      )}
+    <PageSection id={id} title={SECTION_META.verification.label}>
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {items.map((item, idx) => (
+          <li
+            key={item.id || `${item.label}-${idx}`}
+            className={`flex items-start gap-3.5 rounded-xl border p-4 transition-colors ${
+              item.checked
+                ? 'border-emerald-700/20 bg-white shadow-[0_8px_24px_-16px_rgba(16,185,129,0.22)]'
+                : 'border-[#181512]/[0.09] bg-[#FAF9F7]/75'
+            }`}
+          >
+            <span
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 border ${
+                item.checked
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-white border-[#181512]/15 text-[#9A8F80]'
+              }`}
+              aria-hidden="true"
+            >
+              {item.checked ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Clock className="w-4 h-4" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[15px] font-medium leading-snug ${item.checked ? 'text-[#181512]' : 'text-[#5C5346]'}`}>
+                  {item.label}
+                </span>
+                <span
+                  className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-mono uppercase tracking-[0.16em] border ${
+                    item.checked
+                      ? 'border-emerald-700/25 bg-emerald-500/10 text-emerald-800'
+                      : 'border-[#181512]/12 bg-[#181512]/[0.04] text-[#786F63]'
+                  }`}
+                >
+                  {item.checked ? 'Verified' : 'Pending'}
+                </span>
+              </div>
+              {item.note && (
+                <p className="mt-1 text-xs text-[#6E6559] leading-relaxed">{item.note}</p>
+              )}
+              {item.date && (
+                <p className="mt-1.5 text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#8C8275]">
+                  {item.checked ? 'Verified' : 'Scheduled'} · {formatVerificationDate(item.date)}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
     </PageSection>
   );
 };

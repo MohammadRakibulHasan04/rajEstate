@@ -3,7 +3,7 @@
    One place for building the photo list and sanitising embed links, so
    the gallery, lightbox and editor previews never disagree.
 ------------------------------------------------------------------- */
-import { Listing, MediaImage } from '../types/listing';
+import { Listing, MediaImage, OverviewVisual } from '../types/listing';
 
 /** True for absolute http(s) URLs. */
 export function isSafeHttpUrl(value?: string): boolean {
@@ -221,4 +221,45 @@ export function listingPhotos(l: Listing): MediaImage[] {
     if (ch?.imageUrl) push({ url: ch.imageUrl, room: ch.kicker?.replace(/^The\s+/i, '') || undefined, caption: ch.titleEn });
   });
   return list;
+}
+
+/**
+ * Returns the static photo frames shown in the Overview section.
+ * Uses editor-defined `media.overviewVisuals` when present, and falls back to
+ * static floor plans and satellite image for existing listings.
+ */
+export function listingOverviewVisuals(l: Listing): OverviewVisual[] {
+  const explicit = (l.media.overviewVisuals ?? []).filter((v) => isImageUrl(v.url));
+  if (explicit.length > 0) return explicit;
+
+  const fallback: OverviewVisual[] = [];
+  const plans = l.media.floorPlans.filter((p) => isImageUrl(p.url));
+  plans.forEach((p, idx) => {
+    fallback.push({
+      id: `fallback-plan-${idx}`,
+      title: plans.length > 1 ? `Floor Plan ${idx + 1}` : 'Floor Plan',
+      url: p.url.trim(),
+      ...(p.caption?.trim() ? { caption: p.caption.trim() } : {}),
+    });
+  });
+
+  if (isImageUrl(l.media.satelliteImage?.url)) {
+    fallback.push({
+      id: 'fallback-satellite',
+      title: 'Satellite Image',
+      url: l.media.satelliteImage!.url.trim(),
+      ...(l.media.satelliteImage?.caption?.trim() ? { caption: l.media.satelliteImage.caption.trim() } : {}),
+    });
+  }
+
+  return fallback;
+}
+
+/** Converts OverviewVisual items into Lightbox-compatible MediaImage entries. */
+export function overviewVisualsToMediaImages(items: OverviewVisual[]): MediaImage[] {
+  return items.map((item) => ({
+    url: item.url,
+    room: item.title || 'Visual',
+    caption: item.caption?.trim() || item.title || undefined,
+  }));
 }
