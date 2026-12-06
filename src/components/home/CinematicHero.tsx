@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Compass, KeyRound, ShieldCheck, TrendingUp } from 'lucide-react';
 import bgImg from '../../assets/hero-images/bg.webp';
 import fgImg from '../../assets/hero-images/fg.webp';
+import buttonBgImg from '../../assets/hero-images/button-bg.webp';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -32,6 +33,22 @@ const HERO_CARDS = [
   },
 ] as const;
 
+const AestheticArrow: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.65}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <path d="M3.5 12H19.5" />
+    <path d="M13.5 6.25C15.1 9.05 17.2 10.95 20 12C17.2 13.05 15.1 14.95 13.5 17.75" />
+  </svg>
+);
+
 export const CinematicHero: React.FC<CinematicHeroProps> = ({
   ready = true,
   onExplore,
@@ -45,6 +62,8 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
   const titleSecondaryTextRef = useRef<HTMLSpanElement>(null);
   const fgLayerRef = useRef<HTMLDivElement>(null);
   const fgImgRef = useRef<HTMLImageElement>(null);
+  const exploreCtaWrapRef = useRef<HTMLDivElement>(null);
+  const exploreArrowTrackRef = useRef<HTMLSpanElement>(null);
   const bottomDockRef = useRef<HTMLDivElement>(null);
 
   const hasEnteredRef = useRef(false);
@@ -128,6 +147,18 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
         transformOrigin: '50% 100%',
         force3D: true,
       });
+      gsap.set(exploreCtaWrapRef.current, {
+        y: 26,
+        scale: 0.94,
+        autoAlpha: 0,
+        pointerEvents: 'none',
+        force3D: true,
+      });
+      gsap.set(exploreArrowTrackRef.current, {
+        x: -10,
+        autoAlpha: 0,
+        force3D: true,
+      });
 
       const tl = gsap.timeline({
         defaults: { ease: 'none', force3D: true },
@@ -174,6 +205,21 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
         { yPercent: 2, scale: 1 },
         { yPercent: 0, scale: 1.08, duration: 1 },
         0
+      );
+
+      // Layer 3: 'Explore Properties' CTA rises softly at the bottom of the hero on scroll
+      tl.fromTo(
+        exploreCtaWrapRef.current,
+        { y: 26, scale: 0.94, autoAlpha: 0 },
+        { y: 0, scale: 1, autoAlpha: 1, duration: 0.42, ease: 'power2.out' },
+        0.22
+      );
+      tl.set(exploreCtaWrapRef.current, { pointerEvents: 'auto' }, 0.3);
+      tl.fromTo(
+        exploreArrowTrackRef.current,
+        { x: -10, autoAlpha: 0 },
+        { x: 0, autoAlpha: 1, duration: 0.38, ease: 'power3.out' },
+        0.34
       );
     }, section);
 
@@ -297,8 +343,59 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
           {/* Subtle bottom vignette for seamless grounding */}
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0f1c0b]/35 via-transparent to-transparent"
+            className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#0f1c0b]/42 via-[#0f1c0b]/12 to-transparent"
           />
+        </div>
+
+        {/* =====================================================================
+            LAYER 3 (z-30): SCROLL-REVEALED 'Explore Properties' CTA
+            Anchored at the bottom of the hero, clearing the bridge bar arch
+        ====================================================================== */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center pb-[100px] sm:pb-[112px] md:pb-[76px] lg:pb-[82px] px-4">
+          <div
+            ref={exploreCtaWrapRef}
+            data-hero-explore-cta
+            className="opacity-0 invisible pointer-events-none will-change-transform"
+          >
+            <button
+              id="hero-explore-btn"
+              type="button"
+              onClick={onExplore}
+              className="group relative inline-flex items-center rounded-full p-1 bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/45 hover:border-white/70 shadow-[0_22px_52px_-12px_rgba(12,18,10,0.52),0_4px_16px_-4px_rgba(12,18,10,0.28)] hover:shadow-[0_28px_60px_-12px_rgba(12,18,10,0.6),0_0_0_1px_rgba(255,255,255,0.35)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#181512] cursor-pointer motion-reduce:transition-none"
+            >
+              <span className="relative inline-flex items-center gap-3 sm:gap-3.5 overflow-hidden rounded-full bg-[#FAF9F6] group-hover:bg-[#FFFFFF] pl-5 pr-1.5 py-1.5 sm:pl-6 sm:pr-1.5 sm:py-1.5 border border-[#181512]/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,1)] transition-colors duration-300">
+                {/* Delicate silk sheen sweep on hover */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -translate-x-[120%] bg-gradient-to-r from-transparent via-white/85 to-transparent transition-transform duration-[850ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-[120%] motion-reduce:hidden"
+                />
+
+                {/* Warm bronze architectural accent dot */}
+                <span
+                  aria-hidden="true"
+                  className="relative h-1.5 w-1.5 rounded-full bg-[#9A6B3B] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-125 motion-reduce:transition-none"
+                />
+
+                <span className="relative whitespace-nowrap font-sans text-[13px] sm:text-sm md:text-[15px] font-semibold tracking-[0.01em] text-[#181512] group-hover:text-[#7D5328] transition-colors duration-300">
+                  Explore Properties
+                </span>
+
+                {/* Circular arrow medallion with dual-layer portal slide */}
+                <span
+                  aria-hidden="true"
+                  className="relative inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#181512] text-[#FAF9F6] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06] group-hover:bg-[#9A6B3B] motion-reduce:transition-none"
+                >
+                  <span
+                    ref={exploreArrowTrackRef}
+                    className="relative inline-flex h-full w-full items-center justify-center will-change-transform"
+                  >
+                    <AestheticArrow className="h-[17px] w-[17px] sm:h-[19px] sm:w-[19px] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-[175%] motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
+                    <AestheticArrow className="absolute h-[17px] w-[17px] sm:h-[19px] sm:w-[19px] -translate-x-[175%] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0 motion-reduce:hidden" />
+                  </span>
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -340,21 +437,82 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
             {/* Interactive Bridge Bar */}
             <div
               ref={bottomDockRef}
-              className="pointer-events-auto relative z-10 w-full rounded-xl sm:rounded-[14px] md:rounded-xl bg-[#FAF9F6] border border-[#181512]/10 shadow-[0_18px_45px_-14px_rgba(15,23,42,0.18)] md:shadow-[0_22px_55px_-12px_rgba(15,23,42,0.28)] px-3 py-2 sm:px-4 sm:py-2.5 md:px-5 md:py-3"
+              className="pointer-events-auto relative z-10 w-full overflow-hidden rounded-xl sm:rounded-[14px] md:rounded-xl bg-[#FAF9F6] border border-[#181512]/12 shadow-[0_18px_45px_-14px_rgba(15,23,42,0.18)] md:shadow-[0_22px_55px_-12px_rgba(15,23,42,0.28)] px-3 py-2 sm:px-4 sm:py-2.5 md:px-5 md:py-3"
             >
-              <div className="grid grid-cols-2 md:grid-cols-4 items-center gap-y-2 md:gap-y-0 md:divide-x md:divide-[#181512]/10">
+              {/* Responsive Skyline Background (seamlessly framed for every viewport) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
+              >
+                {/* Mobile (< sm): single full-width skyline framed from spire tips to rooftops */}
+                <img
+                  src={buttonBgImg}
+                  alt=""
+                  decoding="async"
+                  draggable={false}
+                  className="sm:hidden h-full w-full object-cover object-[50%_68%] opacity-[0.32] mix-blend-multiply"
+                />
+
+                {/* Tablet (sm .. < md): 2 seamlessly mirrored skyline segments */}
+                <div className="hidden sm:flex md:hidden h-full w-full opacity-[0.32] mix-blend-multiply">
+                  <img
+                    src={buttonBgImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-1/2 shrink-0 scale-x-[1.01] object-cover object-[50%_68%]"
+                  />
+                  <img
+                    src={buttonBgImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-1/2 shrink-0 -scale-x-[1.01] object-cover object-[50%_68%]"
+                  />
+                </div>
+
+                {/* Desktop (md+): 3 seamlessly mirrored skyline segments sized for the wide bar */}
+                <div className="hidden md:flex h-full w-full opacity-[0.34] mix-blend-multiply">
+                  <img
+                    src={buttonBgImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-1/3 shrink-0 scale-x-[1.01] object-cover object-[50%_62%]"
+                  />
+                  <img
+                    src={buttonBgImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-1/3 shrink-0 -scale-x-[1.01] object-cover object-[50%_62%]"
+                  />
+                  <img
+                    src={buttonBgImg}
+                    alt=""
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-1/3 shrink-0 scale-x-[1.01] object-cover object-[50%_62%]"
+                  />
+                </div>
+
+                {/* Balanced ivory atmospheric veil so overlay labels read crisply over the skyline */}
+                <div className="absolute inset-0 bg-gradient-to-b from-[#FAF9F6]/80 via-[#FAF9F6]/60 to-[#FAF9F6]/35" />
+              </div>
+
+              <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 items-center gap-y-2 md:gap-y-0 md:divide-x md:divide-[#181512]/14">
                 {HERO_CARDS.map(({ title, Icon }) => (
                   <button
                     key={title}
                     type="button"
                     onClick={onExplore}
-                    className="group flex items-center justify-center gap-3 px-2 sm:px-5 py-2 text-left md:text-center transition-colors cursor-pointer rounded-md md:rounded-none hover:bg-[#181512]/[0.03] md:hover:bg-transparent"
+                    className="group flex items-center justify-center gap-3 px-2 sm:px-5 py-2 text-left md:text-center transition-colors cursor-pointer rounded-md md:rounded-none hover:bg-white/55 md:hover:bg-transparent"
                   >
-                    <span className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-[#181512]/[0.06] group-hover:bg-[#181512] text-[#181512] group-hover:text-white transition-colors duration-300">
-                      <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                    <span className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg bg-white/95 backdrop-blur-xs border border-[#181512]/14 shadow-[0_3px_12px_-3px_rgba(24,21,18,0.16)] group-hover:bg-[#181512] group-hover:border-[#181512] text-[#0F0D0B] group-hover:text-white transition-colors duration-300">
+                      <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={2.2} />
                     </span>
 
-                    <span className="w-14 sm:w-16 md:w-auto whitespace-nowrap font-sans text-sm sm:text-base font-semibold tracking-tight text-[#181512] group-hover:text-[#9A6B3B] transition-colors">
+                    <span className="w-16 sm:w-[4.5rem] md:w-auto whitespace-nowrap font-sans text-[15px] sm:text-[17px] font-bold tracking-tight text-[#0F0D0B] [text-shadow:0_0_16px_rgba(255,255,255,1),0_0_6px_rgba(255,255,255,0.96),0_1px_2px_rgba(255,255,255,0.95)] group-hover:text-[#7D4F22] transition-colors">
                       {title}
                     </span>
                   </button>
