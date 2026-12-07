@@ -1,4 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import heroBgUrl from '../assets/hero-images/bg.webp';
+import heroFgUrl from '../assets/hero-images/fg.webp';
+
+/**
+ * Only the images actually painted in the first viewport gate the intro.
+ * (Previously every file in hero-images/ — ~6 MB — had to download before the
+ * curtain lifted, which destroyed LCP.)
+ */
+const CRITICAL_HERO_URLS = [heroBgUrl, heroFgUrl];
+
+/** Hard ceiling so slow networks never hold the page hostage behind the preloader. */
+const MAX_PRELOAD_WAIT_MS = 2200;
 
 /**
  * All hero video frames, resolved by Vite at build time and sorted
@@ -93,7 +105,8 @@ function ensureFramesDecoded() {
   if (cachedImages && cachedLoaded) return;
   if (decodePromise) return;
 
-  if (FRAME_URLS.length === 0) {
+  const urls = CRITICAL_HERO_URLS.filter(Boolean);
+  if (urls.length === 0) {
     cachedImages = [];
     cachedProgress = 1;
     cachedLoaded = true;
@@ -101,11 +114,12 @@ function ensureFramesDecoded() {
   }
 
   let done = 0;
-  const total = FRAME_URLS.length;
+  const total = urls.length;
 
-  const images = FRAME_URLS.map((src) => {
+  const images = urls.map((src) => {
     const img = new Image();
     img.decoding = 'async';
+    img.fetchPriority = 'high';
     img.src = src;
     return img;
   });
@@ -115,30 +129,24 @@ function ensureFramesDecoded() {
     progressListeners.forEach((cb) => cb(cachedProgress, cachedLoaded));
   };
 
+  const finish = () => {
+    if (cachedLoaded) return;
+    cachedProgress = 1;
+    cachedLoaded = true;
+    notify();
+  };
+
   const settle = () => {
     done += 1;
-    cachedProgress = done / total;
+    cachedProgress = Math.max(cachedProgress, done / total);
     if (done >= total) {
-      cachedLoaded = true;
+      finish();
+      return;
     }
     notify();
   };
 
-  const pinBitmap = (img: HTMLImageElement): Promise<void> => {
-    if (!img.complete || !img.naturalWidth || typeof createImageBitmap !== 'function') {
-      return Promise.resolve();
-    }
-    if (bitmapCache.has(img)) {
-      return Promise.resolve();
-    }
-    return createImageBitmap(img)
-      .then((bmp) => {
-        bitmapCache.set(img, bmp);
-      })
-      .catch(() => {
-        // Fallback to HTMLImageElement if createImageBitmap is unsupported for format
-      });
-  };
+  const timer = setTimeout(finish, MAX_PRELOAD_WAIT_MS);
 
   decodePromise = Promise.all(
     images.map((img) => {
@@ -154,7 +162,9 @@ function ensureFramesDecoded() {
           });
       return p.then(settle, settle);
     })
-  ).then(() => undefined);
+  ).then(() => {
+    clearTimeout(timer);
+  });
 }
 
 /**

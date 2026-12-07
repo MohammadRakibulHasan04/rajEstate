@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Bookmark, LayoutDashboard } from 'lucide-react';
 import { Link } from '../lib/router';
-import logoImg from '../assets/logo.png';
+import logoImg from '../assets/logo.webp';
 
 interface TopBarProps {
   onNavigate: (sectionId: string) => void;
@@ -64,6 +64,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           <img
             src={logoImg}
             alt="Jonopod Properties"
+            width={520}
+            height={179}
+            decoding="async"
             className="h-8 sm:h-9 md:h-10 w-auto object-contain transition-transform duration-500 group-hover:scale-[1.02]"
           />
         </a>
@@ -97,6 +100,8 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             id="saved-drawer-btn"
+            type="button"
+            aria-label="Saved Portfolio Properties"
             onClick={onOpenSavedDrawer}
             className={`relative p-2.5 rounded-full border transition-colors cursor-pointer ${scrolled
                 ? 'border-[#181512]/15 bg-[#ffffff] text-[#3D362E] hover:text-[#181512] hover:border-[#9A6B3B]/60'

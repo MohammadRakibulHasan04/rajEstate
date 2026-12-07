@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
@@ -6,32 +6,65 @@ import { AuthProvider } from './context/AuthContext';
 import { INITIAL_PROPERTIES } from './data/properties';
 import { Property } from './types/property';
 import { TopBar } from './components/TopBar';
-import { PropertySearchFilters, FilterState } from './components/PropertySearchFilters';
-import { PropertyCard } from './components/PropertyCard';
-
-import { PropertyDetailModal } from './components/PropertyDetailModal';
-import { BookingInquiryModal } from './components/BookingInquiryModal';
-import { SavedPortfolioDrawer } from './components/SavedPortfolioDrawer';
+import type { FilterState } from './components/PropertySearchFilters';
 import { Preloader } from './components/home/Preloader';
 import { CinematicHero } from './components/home/CinematicHero';
 import { ManifestoSection } from './components/home/ManifestoSection';
+import { ServicesSection } from './components/home/ServicesSection';
 import { ResidencesShowcase } from './components/home/ResidencesShowcase';
 import { ContactSection, ContactIntent } from './components/home/ContactSection';
 import { hasIntroPlayed, markIntroPlayed, useFramePreloader } from './lib/frames';
-import { ArrowUpRight } from 'lucide-react';
 import { usePath, matchRoute, navigate, restorePendingScroll } from './lib/router';
-import { PropertyPage } from './pages/PropertyPage';
-import { ManagePage } from './pages/ManagePage';
-import logoImg from './assets/logo.png';
+import logoImg from './assets/logo.webp';
 import footerImg from './assets/footer.webp';
 
 gsap.registerPlugin(ScrollTrigger);
+
+// Route- and interaction-level code splitting: these chunks are only fetched
+// when the user actually navigates to them / opens them, keeping the landing
+// page's critical JavaScript small.
+const PropertyPage = lazy(() => import('./pages/PropertyPage').then((m) => ({ default: m.PropertyPage })));
+const ManagePage = lazy(() => import('./pages/ManagePage').then((m) => ({ default: m.ManagePage })));
+const PropertyDetailModal = lazy(() =>
+  import('./components/PropertyDetailModal').then((m) => ({ default: m.PropertyDetailModal }))
+);
+const BookingInquiryModal = lazy(() =>
+  import('./components/BookingInquiryModal').then((m) => ({ default: m.BookingInquiryModal }))
+);
+const SavedPortfolioDrawer = lazy(() =>
+  import('./components/SavedPortfolioDrawer').then((m) => ({ default: m.SavedPortfolioDrawer }))
+);
+
+/** Warm the property page chunk after window load & idle so it never competes with LCP. */
+function prefetchRouteChunks() {
+  const schedule = () => {
+    const run = () => {
+      void import('./pages/PropertyPage');
+    };
+    const ric = (window as Window & {
+      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+    }).requestIdleCallback;
+    if (ric) {
+      ric(run, { timeout: 4000 });
+    } else {
+      setTimeout(run, 2500);
+    }
+  };
+  if (document.readyState === 'complete') {
+    schedule();
+  } else {
+    window.addEventListener('load', schedule, { once: true });
+  }
+}
+
+const RouteFallback: React.FC = () => <div className="min-h-screen w-full bg-[#ffffff]" aria-busy="true" />;
 
 function AppContent() {
   const [properties] = useState<Property[]>(INITIAL_PROPERTIES);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [bookingProperty, setBookingProperty] = useState<Property | null>(null);
   const [isSavedDrawerOpen, setIsSavedDrawerOpen] = useState<boolean>(false);
+  const [savedDrawerMounted, setSavedDrawerMounted] = useState<boolean>(false);
   const [contactIntent, setContactIntent] = useState<ContactIntent>('sell');
   const [introDone, setIntroDone] = useState<boolean>(() => hasIntroPlayed());
   const returningRef = useRef<boolean>(hasIntroPlayed());
@@ -183,7 +216,10 @@ function AppContent() {
       {/* Top Bar Header */}
       <TopBar
         onNavigate={handleNavigate}
-        onOpenSavedDrawer={() => setIsSavedDrawerOpen(true)}
+        onOpenSavedDrawer={() => {
+          setSavedDrawerMounted(true);
+          setIsSavedDrawerOpen(true);
+        }}
       />
 
       <main>
@@ -197,10 +233,13 @@ function AppContent() {
         {/* 2. PHILOSOPHY */}
         <ManifestoSection />
 
-        {/* 3. SHOWCASE — residences portfolio collection */}
+        {/* 3. SERVICES — interactive 4-pillar showcase */}
+        <ServicesSection />
+
+        {/* 4. SHOWCASE — residences portfolio collection */}
         <ResidencesShowcase />
 
-        {/* 4. CONTACT & SELLER ONBOARDING DESK */}
+        {/* 5. CONTACT & SELLER ONBOARDING DESK */}
         <ContactSection initialIntent={contactIntent} />
       </main>
 
@@ -215,6 +254,9 @@ function AppContent() {
           alt="Jonopod Properties Architecture"
           className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-[76%_bottom] lg:object-bottom"
           loading="lazy"
+          decoding="async"
+          width={1920}
+          height={1080}
         />
 
         {/* Overlaid Footer Content */}
@@ -224,6 +266,10 @@ function AppContent() {
               src={logoImg}
               alt="Jonopod Properties"
               className="h-10 md:h-12 w-auto object-contain mb-5"
+              loading="lazy"
+              decoding="async"
+              width={520}
+              height={179}
             />
             <p className="font-display font-light text-3xl md:text-4xl text-[#181512] leading-snug max-w-md">
               Buy with comfort, <em className="italic text-[#9A6B3B]">Be in comfort</em>
@@ -301,7 +347,8 @@ function AppContent() {
         </div>
       </footer>
 
-      {/* MODALS & DRAWERS */}
+      {/* MODALS & DRAWERS (lazy chunks) */}
+      <Suspense fallback={null}>
       {selectedProperty && (
         <PropertyDetailModal
           property={selectedProperty}
@@ -320,12 +367,15 @@ function AppContent() {
         />
       )}
 
-      <SavedPortfolioDrawer
-        isOpen={isSavedDrawerOpen}
-        onClose={() => setIsSavedDrawerOpen(false)}
-        allProperties={properties}
-        onSelectProperty={setSelectedProperty}
-      />
+      {savedDrawerMounted && (
+        <SavedPortfolioDrawer
+          isOpen={isSavedDrawerOpen}
+          onClose={() => setIsSavedDrawerOpen(false)}
+          allProperties={properties}
+          onSelectProperty={setSelectedProperty}
+        />
+      )}
+      </Suspense>
     </div>
   );
 }
@@ -352,15 +402,22 @@ export default function App() {
   const propertyMatch = matchRoute('/property/:slug', path);
   const isManage = path === '/manage' || path.startsWith('/manage/');
 
+  useEffect(() => {
+    if (!isManage && !propertyMatch?.slug) prefetchRouteChunks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <AuthProvider>
-      {isManage ? (
-        <ManagePage />
-      ) : propertyMatch?.slug ? (
-        <PropertyPage slug={propertyMatch.slug} />
-      ) : (
-        <AppContent />
-      )}
+      <Suspense fallback={<RouteFallback />}>
+        {isManage ? (
+          <ManagePage />
+        ) : propertyMatch?.slug ? (
+          <PropertyPage slug={propertyMatch.slug} />
+        ) : (
+          <AppContent />
+        )}
+      </Suspense>
     </AuthProvider>
   );
 }

@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Listing } from '../../types/listing';
 import { Link } from '../../lib/router';
-import logoImg from '../../assets/logo.png';
+import logoImg from '../../assets/logo.webp';
 
 interface PropertyMobileHeaderProps {
   listing: Listing;

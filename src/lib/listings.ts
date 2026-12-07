@@ -2,20 +2,7 @@
    LISTINGS DATA LAYER (Firestore: /listings)
 ------------------------------------------------------------------- */
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  addDoc,
-  setDoc,
-  deleteDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  where,
-  limit,
-  updateDoc,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { handleFirestoreError, lazySubscribe, loadFirebase, OperationType } from './firebase';
 import { Fact, Listing, MediaImage, OverviewVisual, PublishState, Unit, VerificationEvent } from '../types/listing';
 import { normalizeAmenities } from './amenities';
 import { SEED_LISTINGS } from '../data/seedListings';
@@ -419,9 +406,8 @@ function removeFromCache(id: string) {
 
 function ensurePublishedSubscription() {
   if (publishedUnsub) return;
-  const q = query(collection(db, COL), where('publish', '==', 'published'));
-  publishedUnsub = onSnapshot(
-    q,
+  publishedUnsub = lazySubscribe((fb) => fb.onSnapshot(
+    fb.query(fb.collection(fb.db, COL), fb.where('publish', '==', 'published')),
     (snap) => {
       const list = snap.docs.map((d) => fromDoc(d.id, d.data()));
       if (list.length) {
@@ -450,7 +436,7 @@ function ensurePublishedSubscription() {
       }
       notifyPublished({ listings: cache.published.listings, loading: false, fromSeed: cache.published.fromSeed });
     }
-  );
+  ));
 }
 
 /* ── Reads ─────────────────────────────────────────────────────── */
@@ -493,8 +479,8 @@ export function useAllListings(enabled: boolean) {
     if (cache.all) {
       setState({ listings: cache.all, loading: false, error: null });
     }
-    return onSnapshot(
-      collection(db, COL),
+    return lazySubscribe((fb) => fb.onSnapshot(
+      fb.collection(fb.db, COL),
       (snap) => {
         const docs = snap.docs.map((d) => fromDoc(d.id, d.data()));
         // Backfill missing propertyId fields on legacy Firestore documents for admins.
@@ -506,7 +492,7 @@ export function useAllListings(enabled: boolean) {
           void (async () => {
             try {
               const pid = await generateUniquePropertyId(d.id, fallbackPropertyId(d.id));
-              await updateDoc(doc(db, COL, d.id), { propertyId: pid });
+              await fb.updateDoc(fb.doc(fb.db, COL, d.id), { propertyId: pid });
             } catch {
               // Legacy doc may require full sanitize via Editor save
             }
@@ -536,7 +522,7 @@ export function useAllListings(enabled: boolean) {
         setState({ listings: sorted, loading: false, error: null });
       },
       (err) => setState((prev) => ({ listings: prev.listings, loading: false, error: err.message }))
-    );
+    ), true);
   }, [enabled]);
 
   return state;
@@ -567,12 +553,13 @@ export function useListingBySlug(slug: string, isAdmin: boolean) {
       setState({ listing: null, loading: true });
     }
 
-    const constraints = isAdmin
-      ? [where('slug', '==', slug), limit(1)]
-      : [where('slug', '==', slug), where('publish', '==', 'published'), limit(1)];
-
-    return onSnapshot(
-      query(collection(db, COL), ...constraints),
+    return lazySubscribe((fb) => fb.onSnapshot(
+      fb.query(
+        fb.collection(fb.db, COL),
+        ...(isAdmin
+          ? [fb.where('slug', '==', slug), fb.limit(1)]
+          : [fb.where('slug', '==', slug), fb.where('publish', '==', 'published'), fb.limit(1)])
+      ),
       (snap) => {
         if (!snap.empty) {
           const docItem = fromDoc(snap.docs[0].id, snap.docs[0].data());
@@ -596,7 +583,7 @@ export function useListingBySlug(slug: string, isAdmin: boolean) {
           : undefined;
         setState({ listing: getCachedBySlug(slug, isAdmin) ?? seed ?? null, loading: false });
       }
-    );
+    ), !cached);
   }, [slug, isAdmin]);
 
   return state;
@@ -620,8 +607,8 @@ export function useListingById(id: string | null) {
     } else {
       setState({ listing: null, loading: true });
     }
-    return onSnapshot(
-      doc(db, COL, id),
+    return lazySubscribe((fb) => fb.onSnapshot(
+      fb.doc(fb.db, COL, id),
       (snap) => {
         if (snap.exists()) {
           const item = fromDoc(snap.id, snap.data());
@@ -633,7 +620,7 @@ export function useListingById(id: string | null) {
         }
       },
       () => setState({ listing: cache.byId.get(id) ?? null, loading: false })
-    );
+    ), true);
   }, [id]);
   return state;
 }
@@ -661,8 +648,8 @@ export function useParentListing(id: string | undefined) {
       setState((s) => ({ ...s, loading: true }));
     }
     const seed = SEED_LISTINGS.find((l) => l.id === id) ?? null;
-    return onSnapshot(
-      doc(db, COL, id),
+    return lazySubscribe((fb) => fb.onSnapshot(
+      fb.doc(fb.db, COL, id),
       (snap) => {
         if (snap.exists()) {
           const item = fromDoc(snap.id, snap.data());
@@ -673,7 +660,7 @@ export function useParentListing(id: string | undefined) {
         }
       },
       () => setState({ listing: cache.byId.get(id) ?? seed, loading: false })
-    );
+    ), !cached);
   }, [id]);
   return state;
 }
@@ -701,11 +688,13 @@ export function useChildListings(parentId: string | undefined, isAdmin: boolean)
     const seeds = SEED_LISTINGS.filter(
       (l) => l.parent?.id === parentId && (l.publish === 'published' || isAdmin)
     );
-    const constraints = isAdmin
-      ? [where('parent.id', '==', parentId)]
-      : [where('parent.id', '==', parentId), where('publish', '==', 'published')];
-    return onSnapshot(
-      query(collection(db, COL), ...constraints),
+    return lazySubscribe((fb) => fb.onSnapshot(
+      fb.query(
+        fb.collection(fb.db, COL),
+        ...(isAdmin
+          ? [fb.where('parent.id', '==', parentId)]
+          : [fb.where('parent.id', '==', parentId), fb.where('publish', '==', 'published')])
+      ),
       (snap) => {
         const list = snap.docs.map((d) => fromDoc(d.id, d.data()));
         const resolved = list.length ? list : (!cache.hasFirestoreData ? seeds : []);
@@ -718,7 +707,7 @@ export function useChildListings(parentId: string | undefined, isAdmin: boolean)
         console.warn('Child listings unavailable, using cache/seeds:', err.message);
         setState({ listings: cached ?? seeds, loading: false });
       }
-    );
+    ), !cached);
   }, [parentId, isAdmin]);
   return state;
 }
@@ -741,7 +730,8 @@ function isPropertyIdInCache(propertyId: string, exceptId?: string): boolean {
 export async function isPropertyIdTaken(propertyId: string, exceptId?: string): Promise<boolean> {
   const normalized = normalizePropertyId(propertyId);
   if (!normalized) return false;
-  const snap = await getDocs(query(collection(db, COL), where('propertyId', '==', normalized), limit(2)));
+  const fb = await loadFirebase();
+  const snap = await fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('propertyId', '==', normalized), fb.limit(2)));
   return snap.docs.some((d) => d.id !== exceptId);
 }
 
@@ -773,7 +763,8 @@ export async function generateUniquePropertyId(exceptId?: string, preferred?: st
 }
 
 export async function isSlugTaken(slug: string, exceptId?: string): Promise<boolean> {
-  const snap = await getDocs(query(collection(db, COL), where('slug', '==', slug), limit(2)));
+  const fb = await loadFirebase();
+  const snap = await fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('slug', '==', slug), fb.limit(2)));
   return snap.docs.some((d) => d.id !== exceptId);
 }
 
@@ -789,14 +780,15 @@ export async function saveListing(listing: Listing, uid: string): Promise<string
       ? requestedPid
       : await generateUniquePropertyId(existingDocId);
   const payload = clean({ ...rest, propertyId, updatedAt: now });
+  const fb = await loadFirebase();
   try {
     if (existingDocId) {
-      await setDoc(doc(db, COL, existingDocId), payload);
+      await fb.setDoc(fb.doc(fb.db, COL, existingDocId), payload);
       const updated = fromDoc(existingDocId, payload as unknown as Record<string, unknown>);
       upsertInCache(updated, prevSlug);
       return existingDocId;
     }
-    const ref = await addDoc(collection(db, COL), { ...payload, createdAt: now, createdBy: uid });
+    const ref = await fb.addDoc(fb.collection(fb.db, COL), { ...payload, createdAt: now, createdBy: uid });
     const created = fromDoc(ref.id, { ...payload, createdAt: now, createdBy: uid } as unknown as Record<string, unknown>);
     if (id && id.startsWith('seed-')) {
       cache.byId.delete(id);
@@ -819,7 +811,8 @@ export async function setPublishState(id: string, publish: PublishState, uid = '
       // Sanitize and write full document so legacy documents also pass strict schema rules
       return await saveListing({ ...prev, publish, updatedAt: now }, prev.createdBy || uid);
     }
-    await updateDoc(doc(db, COL, id), { publish, updatedAt: now });
+    const fb = await loadFirebase();
+    await fb.updateDoc(fb.doc(fb.db, COL, id), { publish, updatedAt: now });
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `${COL}/${id}`);
@@ -841,7 +834,8 @@ export async function archiveListing(id: string, uid = 'admin'): Promise<string>
 export async function deleteListing(id: string) {
   try {
     if (id && !id.startsWith('seed-')) {
-      await deleteDoc(doc(db, COL, id));
+      const fb = await loadFirebase();
+      await fb.deleteDoc(fb.doc(fb.db, COL, id));
     }
     removeFromCache(id);
   } catch (err) {
@@ -933,8 +927,8 @@ export function useInquiries(enabled: boolean) {
     if (cache.inquiries) {
       setState({ items: cache.inquiries, loading: false, error: null });
     }
-    const unsub = onSnapshot(
-      collection(db, 'inquiries'),
+    const unsub = lazySubscribe((fb) => fb.onSnapshot(
+      fb.collection(fb.db, 'inquiries'),
       (snap) => {
         const remote = snap.docs.map((d) => ({ ...(d.data() as TourInquiry), id: d.id }));
         const items = mergeInquiries(remote, readLocalInquiries());
@@ -948,7 +942,7 @@ export function useInquiries(enabled: boolean) {
           error: err.message,
         }));
       }
-    );
+    ), true);
     return () => {
       inquirySubscribers.delete(setState);
       unsub();
@@ -973,7 +967,8 @@ export async function setInquiryStatus(id: string, status: TourInquiry['status']
     return;
   }
   try {
-    await updateDoc(doc(db, 'inquiries', id), { status });
+    const fb = await loadFirebase();
+    await fb.updateDoc(fb.doc(fb.db, 'inquiries', id), { status });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `inquiries/${id}`);
   }
@@ -993,7 +988,8 @@ export async function deleteInquiry(id: string) {
     return;
   }
   try {
-    await deleteDoc(doc(db, 'inquiries', id));
+    const fb = await loadFirebase();
+    await fb.deleteDoc(fb.doc(fb.db, 'inquiries', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `inquiries/${id}`);
   }

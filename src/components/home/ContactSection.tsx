@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isValidEmail, isValidPhone } from '../../lib/contact';
+import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
 
 export type ContactIntent = 'sell' | 'buy' | 'general';
 
@@ -165,6 +166,8 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
       aria-labelledby="contact-heading"
       className="relative overflow-hidden bg-[#ffffff] text-[#181512] border-t border-[#181512]/[0.07] pt-28 pb-10 md:pt-36 md:pb-14"
     >
+      <ArchitecturalGraphLayer variant="contact" />
+
       {/* Decorative architectural outline watermark */}
       <span
         aria-hidden="true"

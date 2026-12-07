@@ -43,7 +43,7 @@ import { Link, navigate } from '../../lib/router';
 import { Listing, PublishState } from '../../types/listing';
 import { TourInquiry } from '../../types/property';
 import { useToasts, errorText } from '../../components/manage/fields';
-import logoImg from '../../assets/logo.png';
+import logoImg from '../../assets/logo.webp';
 
 export const ManageDashboard: React.FC = () => {
   const { user, logOut } = useAuth();

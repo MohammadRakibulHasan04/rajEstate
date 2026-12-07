@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import logoIcon from '../../assets/logo-icon.png';
+import logoIcon from '../../assets/logo-icon.webp';
 
 interface PreloaderProps {
   progress: number; // 0..1
@@ -49,7 +49,7 @@ export const Preloader: React.FC<PreloaderProps> = ({ progress, loaded, onComple
     const root = rootRef.current;
 
     const tl = gsap.timeline({
-      delay: 0.2,
+      delay: 0.05,
       onComplete: () => {
         document.body.style.overflow = '';
         onComplete();

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -55,6 +56,8 @@ export const ManifestoSection: React.FC = () => {
       ref={rootRef}
       className="relative overflow-hidden bg-[#ffffff] text-[#181512] px-6 md:px-12 lg:px-20 pt-32 pb-28 md:pt-44 md:pb-36"
     >
+      <ArchitecturalGraphLayer variant="manifesto" />
+
       <span
         data-bg-word
         aria-hidden="true"

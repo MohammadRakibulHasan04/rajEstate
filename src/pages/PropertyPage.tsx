@@ -26,7 +26,7 @@ import { ListingCard } from '../components/property/ListingCard';
 import { ProjectLink, projectHref } from '../components/property/ProjectLink';
 import { PropertyLeftbar } from '../components/property/PropertyLeftbar';
 import { PropertyMobileHeader } from '../components/property/PropertyMobileHeader';
-import logoImg from '../assets/logo.png';
+import logoImg from '../assets/logo.webp';
 
 gsap.registerPlugin(ScrollTrigger);
 

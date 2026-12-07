@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowLeft, Bookmark, Check, Pencil, Share2 } from 'lucide-react';
 import { Listing } from '../../types/listing';
 import { Link } from '../../lib/router';
-import logoImg from '../../assets/logo.png';
+import logoImg from '../../assets/logo.webp';
 
 interface PropertyLeftbarProps {
   listing: Listing;

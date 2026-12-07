@@ -6,6 +6,7 @@ import { usePublishedListings } from '../../lib/listings';
 import { isTopLevel, withParent } from '../../lib/hierarchy';
 import { ListingCard } from '../property/ListingCard';
 import { CATEGORY_LABELS } from '../../types/listing';
+import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -466,6 +467,9 @@ export const ResidencesShowcase: React.FC = () => {
       ref={sectionRef}
       className="relative overflow-x-clip bg-[#ffffff] text-[#181512] border-t border-[#181512]/[0.07] pt-24 pb-20 md:pt-36 md:pb-28"
     >
+      {/* Serene aesthetic grid wrapped in its own overflow-hidden layer so sticky works */}
+      <ArchitecturalGraphLayer variant="showcase" />
+
       {/* Decorative background watermark wrapped in its own overflow-hidden layer so sticky works */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <span className="text-outline absolute top-10 left-0 whitespace-nowrap font-display font-light italic text-[18vw] leading-none select-none opacity-60">

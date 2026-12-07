@@ -280,6 +280,8 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
             aria-hidden="true"
             fetchPriority="high"
             decoding="async"
+            width={1678}
+            height={937}
             className="h-full w-full scale-[1.04] object-cover object-center"
             draggable={false}
           />
@@ -336,6 +338,8 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
             alt="Jonopod luxury architectural residence"
             fetchPriority="high"
             decoding="async"
+            width={1678}
+            height={937}
             className="h-full w-full object-cover object-bottom"
             draggable={false}
           />

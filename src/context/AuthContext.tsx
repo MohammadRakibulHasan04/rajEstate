@@ -1,25 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
-  auth,
-  db,
-  googleProvider,
-  signInWithPopup,
-  signOut,
-  onAuthStateChanged,
+  lazySubscribe,
+  loadFirebase,
+  loadFirebaseWhenIdle,
   User,
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  deleteDoc,
-  collection,
-  onSnapshot,
-  addDoc,
-  serverTimestamp,
-} from 'firebase/firestore';
 import { TourInquiry } from '../types/property';
 
 /** Client-side allowlist; must mirror isAdmin() in firestore.rules. */
@@ -87,20 +74,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     setAdminChecking(true);
-    getDoc(doc(db, 'admins', user.uid))
-      .then((snap) => setIsAdmin(snap.exists()))
-      .catch(() => setIsAdmin(false))
-      .finally(() => setAdminChecking(false));
+    let cancelled = false;
+    loadFirebaseWhenIdle()
+      .then((fb) => fb.getDoc(fb.doc(fb.db, 'admins', user.uid)))
+      .then((snap) => {
+        if (!cancelled) setIsAdmin(snap.exists());
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      })
+      .finally(() => {
+        if (!cancelled) setAdminChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user, loading]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    // Admin routes need auth state immediately; public pages defer the SDK
+    // until after first paint so it never delays the hero / LCP.
+    const urgent = typeof window !== 'undefined' && window.location.pathname.startsWith('/manage');
+    return lazySubscribe((fb) => fb.onAuthStateChanged(fb.auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
 
       if (currentUser) {
-        const userRef = doc(db, 'users', currentUser.uid);
-        setDoc(
+        const userRef = fb.doc(fb.db, 'users', currentUser.uid);
+        fb.setDoc(
           userRef,
           {
             uid: currentUser.uid,
@@ -114,15 +115,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('User profile sync skipped/non-critical:', err);
         });
       }
-    });
-
-    return () => unsubscribe();
+    }), urgent);
   }, []);
 
   const signInWithGoogle = async () => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const fb = await loadFirebase();
+      await fb.signInWithPopup(fb.auth, fb.googleProvider);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google authentication failed';
       setAuthError(msg);
@@ -133,7 +133,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logOut = async () => {
     setAuthError(null);
     try {
-      await signOut(auth);
+      const fb = await loadFirebase();
+      await fb.signOut(fb.auth);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Sign out failed';
       setAuthError(msg);
@@ -168,12 +169,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<boolean> => {
     const colPath = 'inquiries';
     try {
-      await addDoc(collection(db, colPath), {
+      const fb = await loadFirebase();
+      await fb.addDoc(fb.collection(fb.db, colPath), {
         ...inquiryData,
         userId: user ? user.uid : 'guest',
         status: 'pending',
         createdAt: new Date().toISOString(),
-        serverTimestamp: serverTimestamp(),
+        serverTimestamp: fb.serverTimestamp(),
       });
       return true;
     } catch (err) {

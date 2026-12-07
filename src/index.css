@@ -5,26 +5,26 @@
 ------------------------------------------------------------------- */
 @font-face {
   font-family: 'ITC Bauhaus';
-  src: url('./assets/fonts/ITC-Bauhaus.ttf') format('truetype');
+  src: url('./assets/fonts/ITC-Bauhaus.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 @font-face {
   font-family: 'itc bauhaus';
-  src: url('./assets/fonts/ITC-Bauhaus.ttf') format('truetype');
+  src: url('./assets/fonts/ITC-Bauhaus.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 @font-face {
   font-family: 'itc bauhuas';
-  src: url('./assets/fonts/ITC-Bauhaus.ttf') format('truetype');
+  src: url('./assets/fonts/ITC-Bauhaus.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
-  font-display: block;
+  font-display: swap;
 }
 
 .font-bauhaus {
@@ -33,7 +33,7 @@
 
 @font-face {
   font-family: 'AlinurNakkhatra';
-  src: url('./assets/fonts/Li_Alinur_Nakkhatra_Unicode.ttf') format('truetype');
+  src: url('./assets/fonts/Li_Alinur_Nakkhatra_Unicode.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -42,7 +42,7 @@
 
 @font-face {
   font-family: 'Li_Alinur_Nakkhatra_Unicode';
-  src: url('./assets/fonts/Li_Alinur_Nakkhatra_Unicode.ttf') format('truetype');
+  src: url('./assets/fonts/Li_Alinur_Nakkhatra_Unicode.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -50,7 +50,7 @@
 
 @font-face {
   font-family: 'PurnoPran';
-  src: url('./assets/fonts/Li-Purno-Pran-Unicode.ttf') format('truetype');
+  src: url('./assets/fonts/Li-Purno-Pran-Unicode.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -60,7 +60,7 @@
 
 @font-face {
   font-family: 'Li-Purno-Pran';
-  src: url('./assets/fonts/Li-Purno-Pran-Unicode.ttf') format('truetype');
+  src: url('./assets/fonts/Li-Purno-Pran-Unicode.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -365,6 +365,129 @@
   background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
   mask-image: radial-gradient(80% 70% at 50% 50%, #000 30%, transparent 85%);
   -webkit-mask-image: radial-gradient(80% 70% at 50% 50%, #000 30%, transparent 85%);
+}
+
+/* Aesthetic Intelligent Grid System (Home Page Sections)
+   Single-scale, serene architectural grid with organic radial cloud masking,
+   sparse soft-tinted mosaic cells, and a subtle pointer-snapped cell sheen. */
+.aesthetic-grid-scope {
+  --grid-cell: 36px;
+}
+
+@media (min-width: 640px) {
+  .aesthetic-grid-scope {
+    --grid-cell: 48px;
+  }
+}
+
+.aesthetic-grid-lines {
+  background-image:
+    linear-gradient(to right, rgba(24, 21, 18, 0.058) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 21, 18, 0.058) 1px, transparent 1px);
+  background-size: var(--grid-cell) var(--grid-cell);
+  background-position: 50% 0;
+}
+
+.aesthetic-grid-lines-glow {
+  background-image:
+    linear-gradient(to right, rgba(154, 107, 59, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(154, 107, 59, 0.16) 1px, transparent 1px);
+  background-size: var(--grid-cell) var(--grid-cell);
+  background-position: 50% 0;
+  mask-image: radial-gradient(
+    240px circle at var(--grid-mx, -999px) var(--grid-my, -999px),
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.35) 45%,
+    transparent 74%
+  );
+  -webkit-mask-image: radial-gradient(
+    240px circle at var(--grid-mx, -999px) var(--grid-my, -999px),
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.35) 45%,
+    transparent 74%
+  );
+  transition: opacity 0.45s ease;
+}
+
+/* Organic cloud-like radial masks that dissolve seamlessly into pure white */
+.aesthetic-grid-mask-manifesto {
+  mask-image: radial-gradient(
+    78% 76% at 54% 52%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.72) 42%,
+    rgba(0, 0, 0, 0.18) 72%,
+    transparent 96%
+  );
+  -webkit-mask-image: radial-gradient(
+    78% 76% at 54% 52%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.72) 42%,
+    rgba(0, 0, 0, 0.18) 72%,
+    transparent 96%
+  );
+}
+
+.aesthetic-grid-mask-services {
+  mask-image: radial-gradient(
+    80% 62% at 50% 38%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.76) 44%,
+    rgba(0, 0, 0, 0.18) 74%,
+    transparent 96%
+  );
+  -webkit-mask-image: radial-gradient(
+    80% 62% at 50% 38%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.76) 44%,
+    rgba(0, 0, 0, 0.18) 74%,
+    transparent 96%
+  );
+}
+
+.aesthetic-grid-mask-showcase {
+  mask-image:
+    radial-gradient(
+      76% 42% at 52% 22%,
+      rgba(0, 0, 0, 1) 0%,
+      rgba(0, 0, 0, 0.68) 48%,
+      transparent 92%
+    ),
+    radial-gradient(
+      74% 52% at 50% 62%,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.45) 52%,
+      transparent 94%
+    );
+  -webkit-mask-image:
+    radial-gradient(
+      76% 42% at 52% 22%,
+      rgba(0, 0, 0, 1) 0%,
+      rgba(0, 0, 0, 0.68) 48%,
+      transparent 92%
+    ),
+    radial-gradient(
+      74% 52% at 50% 62%,
+      rgba(0, 0, 0, 0.88) 0%,
+      rgba(0, 0, 0, 0.45) 52%,
+      transparent 94%
+    );
+}
+
+.aesthetic-grid-mask-contact {
+  mask-image: radial-gradient(
+    74% 74% at 62% 40%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.68) 44%,
+    rgba(0, 0, 0, 0.16) 72%,
+    transparent 94%
+  );
+  -webkit-mask-image: radial-gradient(
+    74% 74% at 62% 40%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.68) 44%,
+    rgba(0, 0, 0, 0.16) 72%,
+    transparent 94%
+  );
 }
 
 .grain {
@@ -770,6 +893,11 @@
   .skeleton,
   .gallery-fade-in {
     animation: none;
+  }
+
+  .aesthetic-grid-lines-glow,
+  .aesthetic-grid-hover-cell {
+    display: none;
   }
 }
 

@@ -2,8 +2,8 @@ import React from 'react';
 import { ArrowLeft, Lock, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Link } from '../../lib/router';
-import logoImg from '../../assets/logo.png';
-import logoIcon from '../../assets/logo-icon.png';
+import logoImg from '../../assets/logo.webp';
+import logoIcon from '../../assets/logo-icon.webp';
 
 /**
  * Guards /manage. This is UI only; Firestore rules enforce the real
