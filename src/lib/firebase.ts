@@ -129,18 +129,4 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-/** Connectivity probe. No longer fired on import (it cost a round-trip on every page load). */
-export async function testConnection(): Promise<boolean> {
-  try {
-    const fb = await loadFirebase();
-    await fb.getDocFromServer(fb.doc(fb.db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firebase client offline status detected. Checking network connection.');
-    }
-    return false;
-  }
-}
-
 export type { User };

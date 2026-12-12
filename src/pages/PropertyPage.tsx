@@ -1,19 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowLeft } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { Link, goBack, restorePendingScroll, useDocumentMeta } from '../lib/router';
 import { useChildListings, useListingBySlug, useParentListing, usePublishedListings } from '../lib/listings';
-import { displayTitle, listingSpecs, priceLabel } from '../lib/significance';
-import { isTopLevel, linkedUnit, unitPageMap, withParent } from '../lib/hierarchy';
+import { useOwnerById, useOwners } from '../lib/owners';
+import { customFacts, displayTitle, listingSpecs } from '../lib/significance';
+import { isTopLevel, linkedUnit, unitPageMap, withLinkedUnits, withParent } from '../lib/hierarchy';
 import { listingOverviewVisuals, listingPhotos, overviewVisualsToMediaImages } from '../lib/media';
-import { publicSectionId, SECTION_META, visibleSections } from '../lib/sections';
+import { isSectionEnabled, publicSectionId, SECTION_META, visibleSections } from '../lib/sections';
 import { Unit } from '../types/listing';
 
 import { PropertyGallery } from '../components/property/PropertyGallery';
 import { PropertyHeader } from '../components/property/PropertyHeader';
+import { PropertyOwnerCard } from '../components/property/PropertyOwnerCard';
 import { PropertyOverview } from '../components/property/PropertyOverview';
 import { PageSection } from '../components/property/PageSection';
 import { ListingSectionView } from '../components/property/ListingSectionView';
@@ -26,7 +27,7 @@ import { ListingCard } from '../components/property/ListingCard';
 import { ProjectLink, projectHref } from '../components/property/ProjectLink';
 import { PropertyLeftbar } from '../components/property/PropertyLeftbar';
 import { PropertyMobileHeader } from '../components/property/PropertyMobileHeader';
-import logoImg from '../assets/logo.webp';
+import { Footer } from '../components/Footer';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -35,18 +36,30 @@ type Viewer = { kind: 'photos' | 'overview'; index: number } | null;
 export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const { isAdmin, adminChecking, isPropertySaved, toggleSaveProperty } = useAuth();
   const { listing: raw, loading } = useListingBySlug(slug, isAdmin);
-  const { listings: published } = usePublishedListings();
+  const { listings: published } = usePublishedListings(true);
+  const { ownersById } = useOwners();
 
   /* Hierarchy: a unit page reads its project; a project reads its unit pages. */
   const parentId = raw?.parent?.id;
   const { listing: parent, loading: parentLoading } = useParentListing(parentId);
   const familyId = raw ? (raw.kind === 'project' ? raw.id : parentId) : undefined;
   const { listings: family } = useChildListings(familyId, isAdmin);
-  const listing = useMemo(() => (raw ? withParent(raw, parent) : null), [raw, parent]);
-  const parentProject = parent && parentId ? parent : null;
-  const unitPages = useMemo(() => unitPageMap(family), [family]);
-  const ownUnit = raw && parent ? linkedUnit(raw, parent) : undefined;
+  const parentProject = useMemo(
+    () => (parent && parentId ? withLinkedUnits(parent, family) : null),
+    [parent, parentId, family]
+  );
+  const listing = useMemo(() => {
+    if (!raw) return null;
+    if (raw.kind === 'project') return withLinkedUnits(raw, family);
+    return withParent(raw, parentProject);
+  }, [raw, family, parentProject]);
+  const unitPages = useMemo(
+    () => unitPageMap(family, listing?.kind === 'project' ? listing.units : parentProject?.units),
+    [family, listing, parentProject]
+  );
+  const ownUnit = useMemo(() => (raw && parentProject ? linkedUnit(raw, parentProject) : undefined), [raw, parentProject]);
   const initialUnitCode = useMemo(() => new URLSearchParams(window.location.search).get('unit') || undefined, [slug]);
+  const { owner } = useOwnerById(listing?.ownerId, true);
 
   const photos = useMemo(() => (listing ? listingPhotos(listing) : []), [listing]);
   const overviewVisualImages = useMemo(
@@ -54,7 +67,17 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
     [listing]
   );
   const specs = useMemo(() => (listing ? listingSpecs(listing, ownUnit?.code) : { primary: [], details: [] }), [listing, ownUnit?.code]);
-  const sections = useMemo(() => (listing ? visibleSections(listing).filter((s) => s.type !== 'video') : []), [listing]);
+  const overviewDetails = useMemo(() => {
+    if (!listing) return [];
+    const additionalSpecs = isSectionEnabled(listing, 'specifications')
+      ? customFacts(listing).map((f) => ({ key: `spec-${f.key}`, label: f.label, value: f.value }))
+      : [];
+    return [...specs.details, ...additionalSpecs];
+  }, [listing, specs.details]);
+  const sections = useMemo(
+    () => (listing ? visibleSections(listing).filter((s) => s.type !== 'video' && s.type !== 'specifications') : []),
+    [listing]
+  );
 
   // Resolve video URL for both single properties and multi-unit projects (falling back to child unit video or published showcase video for demo projects)
   const effectiveVideoUrl = useMemo(() => {
@@ -70,6 +93,40 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   }, [listing, family, published]);
 
   const hasVideo = !!effectiveVideoUrl;
+
+  const related = useMemo(() => {
+    if (!listing) return [];
+    const childrenByParent = new Map<string, typeof published>();
+    for (const item of published) {
+      if (item.parent?.id) {
+        childrenByParent.set(item.parent.id, [...(childrenByParent.get(item.parent.id) ?? []), item]);
+      }
+    }
+    const resolvedById = new Map(
+      published.map((l) => [
+        l.id,
+        l.kind === 'project' ? withLinkedUnits(l, childrenByParent.get(l.id) ?? []) : l,
+      ])
+    );
+
+    const isEligible = (l: (typeof published)[number]) =>
+      l.id !== listing.id &&
+      l.slug !== listing.slug &&
+      l.id !== parentId &&
+      l.parent?.id !== listing.id;
+
+    const primary = published.filter((l) => isEligible(l) && (isTopLevel(l) || l.featured));
+    const seen = new Set(primary.map((l) => l.id));
+    const fallback =
+      primary.length < 3 ? published.filter((l) => isEligible(l) && !seen.has(l.id)) : [];
+
+    return [...primary, ...fallback]
+      .slice(0, 3)
+      .map((l) => {
+        if (l.kind === 'project') return resolvedById.get(l.id) ?? l;
+        return l.parent ? withParent(l, resolvedById.get(l.parent.id)) : l;
+      });
+  }, [published, listing, parentId]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -120,16 +177,16 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
 
   /* Navigation items list */
   const hasUnits = listing?.kind === 'project' && listing.units.length > 0;
-  const hasOverview = hasVideo || !!listing?.summary.trim() || specs.details.length > 0 || overviewVisualImages.length > 0;
+  const hasOverview = hasVideo || !!listing?.summary.trim() || overviewDetails.length > 0 || overviewVisualImages.length > 0;
 
   const navItems = useMemo<[string, string][]>(() => {
     if (!listing) return [];
     return [
-      ...(hasOverview ? ([['overview', 'Overview']] as [string, string][]) : []),
+      ...(hasOverview ? ([['overview', 'একনজরে']] as [string, string][]) : []),
       ...(hasUnits ? ([['plan', 'Units']] as [string, string][]) : []),
-      ...(parentProject ? ([['building', 'Project']] as [string, string][]) : []),
       ...sections.map((s): [string, string] => [publicSectionId(s), s.type === 'custom' ? s.title : SECTION_META[s.type].navLabel]),
-      ['inquiry', 'Enquire'],
+      ...(parentProject ? ([['building', 'Project']] as [string, string][]) : []),
+      ['inquiry', 'যোগাযোগ'],
     ];
   }, [listing, hasOverview, hasUnits, parentProject, sections]);
 
@@ -183,7 +240,16 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
       ScrollTrigger.batch('[data-reveal]', {
         start: 'top 90%',
         once: true,
-        onEnter: (els) => gsap.to(els, { autoAlpha: 1, y: 0, duration: 0.9, stagger: 0.06, ease: 'expo.out', overwrite: true }),
+        onEnter: (els) =>
+          gsap.to(els, {
+            autoAlpha: 1,
+            y: 0,
+            duration: 0.9,
+            stagger: 0.06,
+            ease: 'expo.out',
+            overwrite: true,
+            clearProps: 'transform',
+          }),
       });
     }, root);
     const t = setTimeout(() => {
@@ -197,7 +263,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
       clearTimeout(t);
       ctx.revert();
     };
-  }, [listing?.id, listing?.updatedAt, initialUnitCode, sections.length]);
+  }, [listing?.id, listing?.updatedAt, listing?.units.length, initialUnitCode, sections.length]);
 
   /* ── States ──────────────────────────────────────────────────── */
 
@@ -213,26 +279,27 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
 
   if (!listing) {
     return (
-      <main className="min-h-screen bg-[#ffffff] text-[#181512] flex flex-col items-center justify-center text-center px-6">
-        <span className="text-outline font-display text-[30vw] leading-none select-none" aria-hidden="true">404</span>
-        <h1 className="font-display text-4xl md:text-5xl leading-[1.3] max-w-2xl -mt-10 text-[#181512]">Property Not Found</h1>
-        <p className="mt-4 text-[#5C5346]">This property may have been sold or is no longer listed.</p>
-        <Link to="/" className="btn-gold mt-10">Back to Properties</Link>
-      </main>
+      <div className="property-page min-h-screen flex flex-col bg-[#ffffff] text-[#181512]">
+        <main className="flex-1 min-h-[75vh] flex flex-col items-center justify-center text-center px-6 py-20">
+          <span className="text-outline font-display text-[30vw] leading-none select-none" aria-hidden="true">404</span>
+          <h1 className="font-display text-4xl md:text-5xl leading-[1.3] max-w-2xl -mt-10 text-[#181512]">Property Not Found</h1>
+          <p className="mt-4 text-[#5C5346]">This property may have been sold or is no longer listed.</p>
+          <Link to="/" className="btn-gold mt-10">Back to Properties</Link>
+        </main>
+        <Footer className="border-t border-[#181512]/[0.08]" />
+      </div>
     );
   }
 
   const isDraft = listing.publish !== 'published';
   const saved = isPropertySaved(listing.id);
-  const related = published.filter((l) => isTopLevel(l) && l.slug !== listing.slug && l.id !== parentId).slice(0, 3);
 
   return (
-    <div ref={rootRef} className="min-h-screen w-full overflow-x-clip bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]">
+    <div ref={rootRef} className="property-page min-h-screen w-full overflow-x-clip bg-[#ffffff] text-[#181512] selection:bg-[#9A6B3B]/20 selection:text-[#181512]">
       {/* Top Reading Progress Bar */}
       <div
-        className={`fixed ${
-          isDraft ? 'top-7' : 'top-0'
-        } inset-x-0 lg:left-64 xl:left-72 2xl:left-80 z-[100] h-[2px] bg-[#181512]/[0.06] pointer-events-none`}
+        className={`fixed ${isDraft ? 'top-7' : 'top-0'
+          } inset-x-0 lg:left-64 xl:left-72 2xl:left-80 z-[100] h-[2px] bg-[#181512]/[0.06] pointer-events-none`}
       >
         <div
           ref={progressRef}
@@ -280,9 +347,8 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
 
       {/* ── Main Content Pane: Shifted by leftbar width on lg+ ──────── */}
       <main
-        className={`min-w-0 transition-all ${
-          isDraft ? 'pt-20 lg:pt-8' : 'pt-14 lg:pt-8'
-        } lg:pl-64 xl:pl-72 2xl:pl-80`}
+        className={`min-w-0 transition-all ${isDraft ? 'pt-20 lg:pt-8' : 'pt-14 lg:pt-8'
+          } lg:pl-64 xl:pl-72 2xl:pl-80`}
       >
         <div className="max-w-[96rem] mx-auto px-4 sm:px-6 md:px-10 xl:px-14">
           <PropertyGallery
@@ -297,28 +363,36 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
             <div className="lg:col-span-8 min-w-0">
               <PropertyHeader listing={listing} parent={parentProject} unit={ownUnit} specs={specs.primary} />
 
+              {owner && <PropertyOwnerCard owner={owner} />}
+
               <div className="lg:hidden mt-8">
                 <ContactCard listing={listing} onEnquire={() => scrollTo('inquiry')} />
               </div>
 
               <PropertyOverview
                 listing={listing}
-                details={specs.details}
+                details={overviewDetails}
                 videoUrl={effectiveVideoUrl}
                 onOpenVisual={(index) => setViewer({ kind: 'overview', index })}
               />
 
               {hasUnits && (
-                <PageSection id="plan" title="Available Units">
-                  <UnitStack listing={listing} onInquireUnit={enquireUnit} unitPages={unitPages} initialUnitCode={initialUnitCode} />
+                <PageSection id="plan" title="Available Units" reveal={false}>
+                  <UnitStack
+                    listing={listing}
+                    onInquireUnit={enquireUnit}
+                    unitPages={unitPages}
+                    initialUnitCode={initialUnitCode}
+                    ownersById={ownersById}
+                  />
                 </PageSection>
               )}
-
-              {parentProject && <ProjectLink project={parentProject} unit={ownUnit} unitPages={unitPages} currentId={listing.id} />}
 
               {sections.map((s) => (
                 <ListingSectionView key={s.id} listing={listing} section={s} />
               ))}
+
+              {parentProject && <ProjectLink project={parentProject} unit={ownUnit} unitPages={unitPages} currentId={listing.id} />}
             </div>
 
             <aside className="hidden lg:block lg:col-span-4">
@@ -332,15 +406,18 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
         <InquiryPanel listing={listing} prefill={prefill} />
 
         {related.length > 0 && (
-          <section className="py-20 md:py-28 border-t border-[#181512]/[0.08]" aria-labelledby="related-heading">
+          <section id="related" className="py-20 md:py-28 border-t border-[#181512]/[0.08]" aria-labelledby="related-heading">
             <div className="max-w-[96rem] mx-auto px-6 md:px-10 xl:px-14">
-              <h2 id="related-heading" className="font-display text-3xl md:text-4xl leading-[1.25] mb-10 text-[#181512]" data-reveal>
+              <h2
+                id="related-heading"
+                className="font-display text-[1.9rem] sm:text-[2.2rem] md:text-[2.5rem] leading-[1.22] mb-10 text-[#14110E]"
+              >
                 Similar Properties
               </h2>
-              <div className="grid md:grid-cols-3 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7 xl:gap-8">
                 {related.map((l, i) => (
-                  <div key={l.id} data-reveal>
-                    <ListingCard listing={l} index={i} />
+                  <div key={l.id}>
+                    <ListingCard listing={l} owner={l.ownerId ? (ownersById.get(l.ownerId) ?? null) : null} index={i} />
                   </div>
                 ))}
               </div>
@@ -349,15 +426,9 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
         )}
       </main>
 
-      <footer className="border-t border-[#181512]/10 bg-[#ffffff] px-6 md:px-10 xl:px-14 pt-12 pb-28 lg:pb-12 lg:pl-64 xl:pl-72 2xl:pl-80">
-        <div className="max-w-[96rem] mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-          <Link to="/#showcase" className="group inline-flex items-center gap-3 text-sm text-[#3D362E] hover:text-[#9A6B3B] transition-colors">
-            <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" /> All Properties
-          </Link>
-          <img src={logoImg} alt="Jonopod Properties" className="h-8 w-auto object-contain opacity-85" />
-          <span lang="bn" className="font-nakkhatra text-base tracking-normal text-[#6E6559]">{priceLabel(listing)}</span>
-        </div>
-      </footer>
+      <div className="lg:pl-64 xl:pl-72 2xl:pl-80">
+        <Footer className="border-t border-[#181512]/[0.08]" />
+      </div>
 
       <ActionDock listing={listing} onInquire={() => scrollTo('inquiry')} />
 

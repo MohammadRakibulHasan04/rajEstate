@@ -128,11 +128,27 @@ export function slugify(input: string): string {
   return input
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\w\s-]/g, '')
     .trim()
     .replace(/[\s_]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+/**
+ * Live-typing sanitiser for URL slug inputs: allows lowercase letters, digits,
+ * and hyphens (`-`) without stripping trailing dashes while the user is typing.
+ */
+export function sanitizeSlugInput(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
     .slice(0, 80);
 }
 

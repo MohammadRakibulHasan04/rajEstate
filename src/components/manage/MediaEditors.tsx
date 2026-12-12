@@ -238,7 +238,7 @@ export const VideoEditor: React.FC<{
                 : 'Embedded player ready. Shown at the top of the Overview section on the property page.'
               : 'Not a direct embed link — visitors will see a button to open the video.'
             : isProject
-              ? 'Paste a YouTube, Vimeo, Google Drive, Facebook, direct MP4 link, or <iframe> embed code for the overall description of this project. Linked apartment unit pages will also inherit this video.'
+              ? 'Paste a YouTube, Vimeo, Google Drive, Facebook, direct MP4 link, or <iframe> embed code for the overall description of this project. Linked apartment/flat unit pages will also inherit this video.'
               : 'Paste a YouTube, Vimeo, Google Drive, Facebook, direct MP4 link, or a full <iframe> embed code for the overall project description.'
         }
       >

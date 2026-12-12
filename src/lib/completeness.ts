@@ -45,6 +45,7 @@ export function scoreListing(l: Listing): { score: number; tips: ScoreTip[] } {
     { label: 'Price set', done: price.amount > 0, weight: 8, target: 'header-title' },
     { label: 'Cover photo', done: !!l.media.hero.url.trim(), weight: 12, target: 'media' },
     { label: 'At least 5 gallery photos', done: l.media.gallery.length >= 5, weight: 10, target: 'media' },
+    { label: 'Owner linked', done: !!l.ownerId?.trim(), weight: 6, target: 'owner' },
     { label: 'Contact person and phone', done: !!l.contact.name?.trim() && !!l.contact.phone.trim(), weight: 14, target: 'contact' },
   ];
 

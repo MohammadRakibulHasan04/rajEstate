@@ -3,7 +3,8 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Compass, Layers } from 'lucide-react';
 import { usePublishedListings } from '../../lib/listings';
-import { isTopLevel, withParent } from '../../lib/hierarchy';
+import { useOwners } from '../../lib/owners';
+import { isTopLevel, withLinkedUnits, withParent } from '../../lib/hierarchy';
 import { ListingCard } from '../property/ListingCard';
 import { CATEGORY_LABELS } from '../../types/listing';
 import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
@@ -45,6 +46,7 @@ function getDesktopHorizontalMetrics(viewportWidth: number, stageWidth: number) 
 
 export const ResidencesShowcase: React.FC = () => {
   const { listings: rawListings, loading } = usePublishedListings();
+  const { ownersById } = useOwners();
   const [filter, setFilter] = useState<string>('all');
   const [activeCardIdx, setActiveCardIdx] = useState<number>(0);
   const activeCardIdxRef = useRef<number>(0);
@@ -57,10 +59,24 @@ export const ResidencesShowcase: React.FC = () => {
   const cardDimRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const listings = useMemo(() => {
-    const byId = new Map(rawListings.map((l) => [l.id, l]));
+    const childrenByParent = new Map<string, typeof rawListings>();
+    for (const l of rawListings) {
+      if (l.parent?.id) {
+        childrenByParent.set(l.parent.id, [...(childrenByParent.get(l.parent.id) ?? []), l]);
+      }
+    }
+    const resolvedById = new Map(
+      rawListings.map((l) => [
+        l.id,
+        l.kind === 'project' ? withLinkedUnits(l, childrenByParent.get(l.id) ?? []) : l,
+      ])
+    );
     return rawListings
       .filter((l) => isTopLevel(l) || l.featured)
-      .map((l) => (l.parent ? withParent(l, byId.get(l.parent.id)) : l));
+      .map((l) => {
+        if (l.kind === 'project') return resolvedById.get(l.id) ?? l;
+        return l.parent ? withParent(l, resolvedById.get(l.parent.id)) : l;
+      });
   }, [rawListings]);
 
   const categories = useMemo(() => {
@@ -145,14 +161,17 @@ export const ResidencesShowcase: React.FC = () => {
           stageW
         );
 
-        // Temporarily set width on first slot to measure natural card height accurately
-        const firstSlot = cardSlotRefs.current[0];
-        if (firstSlot) {
-          firstSlot.style.width = `${cardW}px`;
-          const firstInner = cardInnerRefs.current[0];
-          const h = firstInner?.offsetHeight || firstSlot.offsetHeight;
-          if (h > 200) measuredCardH = h;
+        // Measure the tallest natural card height across slots so no card ever clips
+        let maxH = 0;
+        for (let i = 0; i < count; i++) {
+          const slot = cardSlotRefs.current[i];
+          if (!slot) continue;
+          slot.style.width = `${cardW}px`;
+          const inner = cardInnerRefs.current[i];
+          const h = inner?.offsetHeight || slot.offsetHeight;
+          if (h > maxH) maxH = h;
         }
+        if (maxH > 200) measuredCardH = maxH;
 
         const totalRunwayH =
           count > 1
@@ -451,7 +470,31 @@ export const ResidencesShowcase: React.FC = () => {
       };
       window.addEventListener('resize', onResize, { passive: true });
 
+      let ro: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        let lastH = measuredCardH;
+        ro = new ResizeObserver(() => {
+          if (window.innerWidth < DESKTOP_BREAKPOINT) return;
+          let maxH = 0;
+          for (let i = 0; i < count; i++) {
+            const h = cardInnerRefs.current[i]?.offsetHeight ?? 0;
+            if (h > maxH) maxH = h;
+          }
+          if (maxH > 200 && Math.abs(maxH - lastH) > 2) {
+            lastH = maxH;
+            configureDOMForViewport();
+            updateStack(true);
+            ScrollTrigger.refresh();
+          }
+        });
+        for (let i = 0; i < count; i++) {
+          const el = cardInnerRefs.current[i];
+          if (el) ro.observe(el);
+        }
+      }
+
       return () => {
+        ro?.disconnect();
         window.removeEventListener('resize', onResize);
         trigger.kill();
       };
@@ -513,7 +556,7 @@ export const ResidencesShowcase: React.FC = () => {
                   : ''
                   }`}
               >
-                Multi-Unit Projects
+                Projects
               </button>
             )}
 
@@ -582,6 +625,7 @@ export const ResidencesShowcase: React.FC = () => {
                     >
                       <ListingCard
                         listing={listing}
+                        owner={listing.ownerId ? (ownersById.get(listing.ownerId) ?? null) : null}
                         index={index}
                         total={filtered.length}
                         variant="stack"

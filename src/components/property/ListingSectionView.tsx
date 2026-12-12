@@ -6,6 +6,7 @@ import { customFacts } from '../../lib/significance';
 import { formatMonth, monthsUntil } from '../../lib/format';
 import { isImageUrl } from '../../lib/media';
 import { publicSectionId, SECTION_META } from '../../lib/sections';
+import { bnLangAttr } from '../../lib/typography';
 import { DetailList, PageSection } from './PageSection';
 import { ProximityRings } from './ProximityRings';
 import { ProjectVideoSection } from './ProjectVideoSection';
@@ -30,7 +31,7 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section }) => {
     case 'amenities': {
       const amenities = normalizeAmenities(listing.amenities).filter((a) => a.label.trim());
       return (
-        <PageSection id={id} title={SECTION_META.amenities.label} aside={<span className="mono-label">{amenities.length}টি সুবিধা</span>}>
+        <PageSection id={id} title={SECTION_META.amenities.label} aside={<span lang="bn" className="mono-label">{amenities.length}টি সুবিধা</span>}>
           <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {amenities.map((item, idx) => {
               const { Icon } = getAmenityIconMeta(item.icon, item.label);
@@ -100,7 +101,7 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section }) => {
         <PageSection id={id} title={section.title}>
           <div className={isImageUrl(section.imageUrl) ? 'grid md:grid-cols-2 gap-8 items-start' : ''}>
             {section.body.trim() && (
-              <p lang="bn" className="font-bn text-[17px] sm:text-[18px] leading-[1.85] text-[#2E2822] whitespace-pre-line">
+              <p lang={bnLangAttr(section.body)} className="font-bn text-[17px] sm:text-[18px] leading-[1.85] text-[#2E2822] whitespace-pre-line">
                 {section.body}
               </p>
             )}

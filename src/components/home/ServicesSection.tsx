@@ -426,8 +426,8 @@ export const ServicesSection: React.FC = () => {
               id="services-heading"
               className="font-display font-light text-4xl sm:text-5xl lg:text-6xl xl:text-[4.25rem] leading-[1.2] sm:leading-[1.24] tracking-normal py-1 text-[#181512]"
             >
-              Every step home,{' '}
-              <em className="italic text-gradient-gold">thoughtfully orchestrated</em>
+              Here to{' '}
+              <em className="italic text-gradient-gold">help you</em>
             </h2>
           </div>
         </div>
@@ -462,20 +462,18 @@ export const ServicesSection: React.FC = () => {
                       selectCard((idx - 1 + TOTAL) % TOTAL);
                     }
                   }}
-                  className={`group relative rounded-[26px] bg-[#FFFFFF] overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#9A6B3B]/60 focus-visible:ring-offset-2 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                    isActive
+                  className={`group relative rounded-[26px] bg-[#FFFFFF] overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-[#9A6B3B]/60 focus-visible:ring-offset-2 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive
                       ? 'flex-[2.25_1_0%] h-full border border-[#181512]/[0.08] shadow-[0_28px_68px_-24px_rgba(24,21,18,0.14),0_6px_22px_-6px_rgba(24,21,18,0.05)] cursor-default'
                       : 'flex-[1_1_0%] h-[88%] border border-[#181512]/[0.06] shadow-[0_16px_42px_-24px_rgba(24,21,18,0.10),0_2px_10px_-4px_rgba(24,21,18,0.04)] hover:border-[#9A6B3B]/35 hover:shadow-[0_22px_50px_-22px_rgba(154,107,59,0.18)] hover:-translate-y-1 cursor-pointer'
-                  }`}
+                    }`}
                 >
                   {/* EXPANDED CARD STATE */}
                   <div
                     aria-hidden={!isActive}
-                    className={`absolute inset-0 p-3.5 xl:p-4 flex flex-col justify-between transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                      isActive
+                    className={`absolute inset-0 p-3.5 xl:p-4 flex flex-col justify-between transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive
                         ? 'opacity-100 translate-y-0 delay-100 pointer-events-auto'
                         : 'opacity-0 translate-y-2 pointer-events-none'
-                    }`}
+                      }`}
                   >
                     {/* Full-Bleed 16:9 Image Frame */}
                     <div className="relative w-full aspect-[16/9] max-h-[52%] rounded-[18px] overflow-hidden bg-[#FFFFFF] shrink-0">
@@ -507,11 +505,10 @@ export const ServicesSection: React.FC = () => {
                   {/* COLLAPSED SIBLING CARD STATE */}
                   <div
                     aria-hidden={isActive}
-                    className={`absolute inset-0 p-6 xl:p-7 flex flex-col justify-between transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                      isActive
+                    className={`absolute inset-0 p-6 xl:p-7 flex flex-col justify-between transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive
                         ? 'opacity-0 -translate-y-1 pointer-events-none'
                         : 'opacity-100 translate-y-0 delay-100 pointer-events-auto'
-                    }`}
+                      }`}
                   >
                     <span className="font-display font-light text-[3.1rem] xl:text-[3.9rem] leading-none tracking-tight text-[#181512]/[0.11] group-hover:text-[#9A6B3B]/30 transition-colors duration-500 select-none">
                       {service.index}.
@@ -592,13 +589,12 @@ export const ServicesSection: React.FC = () => {
                     }}
                     role="tab"
                     aria-selected={isActive}
-                    className={`relative rounded-[22px] bg-[#FFFFFF] border overflow-hidden shrink-0 shadow-[0_14px_34px_-18px_rgba(24,21,18,0.12),0_2px_8px_-2px_rgba(24,21,18,0.04)] ${
-                      reducedMotion
+                    className={`relative rounded-[22px] bg-[#FFFFFF] border overflow-hidden shrink-0 shadow-[0_14px_34px_-18px_rgba(24,21,18,0.12),0_2px_8px_-2px_rgba(24,21,18,0.04)] ${reducedMotion
                         ? isActive
                           ? 'border-[#9A6B3B]/30'
                           : 'border-[#181512]/[0.07]'
                         : 'will-change-[height]'
-                    }`}
+                      }`}
                   >
                     {/* UNFOCUSED / COLLAPSED ARCHITECTURAL CARD ROW */}
                     <button
@@ -608,13 +604,12 @@ export const ServicesSection: React.FC = () => {
                       type="button"
                       onClick={() => selectCard(idx)}
                       aria-hidden={reducedMotion ? isActive : undefined}
-                      className={`${
-                        reducedMotion
+                      className={`${reducedMotion
                           ? isActive
                             ? 'hidden'
                             : 'relative flex w-full py-3.5'
                           : 'absolute inset-x-0 top-0 flex w-full'
-                      } items-center justify-between gap-3 px-4 sm:px-5 text-left cursor-pointer group/mcard`}
+                        } items-center justify-between gap-3 px-4 sm:px-5 text-left cursor-pointer group/mcard`}
                     >
                       <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
                         <span className="font-display font-light text-[1.75rem] sm:text-[2rem] leading-none tracking-tight text-[#181512]/[0.16] w-9 sm:w-10 shrink-0 select-none">
@@ -651,13 +646,12 @@ export const ServicesSection: React.FC = () => {
                         mobileExpandedRefs.current[idx] = el;
                       }}
                       aria-hidden={reducedMotion ? !isActive : undefined}
-                      className={`${
-                        reducedMotion
+                      className={`${reducedMotion
                           ? isActive
                             ? 'relative flex'
                             : 'hidden'
                           : 'absolute inset-x-0 top-0 flex'
-                      } w-full flex-col justify-between p-3 sm:p-4`}
+                        } w-full flex-col justify-between p-3 sm:p-4`}
                     >
                       {/* Full-Bleed 16:9 Image Frame */}
                       <div className="relative w-full aspect-[16/9] flex-1 min-h-[136px] max-h-[235px] rounded-[16px] overflow-hidden bg-[#FFFFFF]">

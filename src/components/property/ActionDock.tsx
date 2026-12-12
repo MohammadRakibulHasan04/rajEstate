@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, Listing } from '../../types/listing';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../../lib/significance';
 import { useAuth } from '../../context/AuthContext';
 import { telHref } from '../../lib/contact';
+import { bnLangAttr } from '../../lib/typography';
 
 /**
  * Mobile action bar: price + primary actions, shown after the gallery and
@@ -16,19 +17,28 @@ export const ActionDock: React.FC<{ listing: Listing; onInquire: () => void }> =
 
   useEffect(() => {
     const inquiry = document.getElementById('inquiry');
+    const footer = document.getElementById('advisory');
     let pastHero = false;
     let inquiryVisible = false;
-    const update = () => setVisible(pastHero && !inquiryVisible);
+    let footerVisible = false;
+    const update = () => setVisible(pastHero && !inquiryVisible && !footerVisible);
 
     const onScroll = () => {
       pastHero = window.scrollY > window.innerHeight * 0.8;
       update();
     };
-    const io = new IntersectionObserver(([e]) => {
-      inquiryVisible = e.isIntersecting;
-      update();
-    }, { threshold: 0.15 });
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.target === inquiry) inquiryVisible = e.isIntersecting;
+          if (e.target === footer) footerVisible = e.isIntersecting;
+        }
+        update();
+      },
+      { threshold: 0.15 }
+    );
     if (inquiry) io.observe(inquiry);
+    if (footer) io.observe(footer);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => {
@@ -46,7 +56,7 @@ export const ActionDock: React.FC<{ listing: Listing; onInquire: () => void }> =
       <div className="panel-glass rounded-full pl-6 pr-2 py-2 flex items-center gap-4 shadow-[0_24px_60px_-20px_rgba(24,21,18,0.22)]">
         <div className="min-w-0 flex-1">
           <div
-            lang={isPriceAsTitle(listing) ? 'bn' : undefined}
+            lang={bnLangAttr(displayTitle(listing))}
             className={`${
               isPriceAsTitle(listing) ? 'font-nakkhatra font-normal' : 'font-display'
             } text-lg leading-[1.3] truncate text-[#181512] py-0.5`}
@@ -54,7 +64,13 @@ export const ActionDock: React.FC<{ listing: Listing; onInquire: () => void }> =
             {displayTitle(listing)}
           </div>
           <div
-            lang={!isPriceAsTitle(listing) ? 'bn' : undefined}
+            lang={bnLangAttr(
+              isPriceAsTitle(listing)
+                ? hasCustomName(listing)
+                  ? listing.title
+                  : listing.location.area || listing.location.city || CATEGORY_LABELS[listing.category]
+                : priceLabel(listing)
+            )}
             className={`${
               !isPriceAsTitle(listing)
                 ? 'font-nakkhatra text-sm tracking-normal normal-case font-normal'

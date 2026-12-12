@@ -5,10 +5,13 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Building2,
+  Copy,
   Eye,
   EyeOff,
   FileText,
   Heading,
+  Loader2,
+  Lock,
   MapPin,
   Phone,
   RotateCcw,
@@ -17,6 +20,7 @@ import {
   Send,
   SlidersHorizontal,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
 import {
@@ -33,22 +37,39 @@ import {
   NEARBY_LABELS,
   NearbyType,
   PublishState,
+  SyncableSectionType,
   TitleMode,
   Unit,
 } from '../../types/listing';
 import {
   createUnitListing,
   deleteListing,
+  duplicateListing,
   generateUniquePropertyId,
   isPropertyIdTaken,
   isSlugTaken,
+  isUnitLinkTaken,
   normalizeVerification,
   saveListing,
   useAllListings,
   useListingById,
 } from '../../lib/listings';
-import { draftFromUnit, linkedUnit, unitPageMap, withParent } from '../../lib/hierarchy';
-import { formatBdt, formatBdtRange, formatNumber, fromBnDigits, parseBdtRangeInput, slugify } from '../../lib/format';
+import { formatDuplicateSuccessMessage } from '../../lib/listingCopy';
+import { useOwners } from '../../lib/owners';
+import {
+  applyProjectFloorSpecs,
+  draftFromUnit,
+  hasOwnUnitCore,
+  hydrateLegacyFromUnit,
+  linkedUnit,
+  prefillUnitSpecsIfEmpty,
+  syncUnitFromListing,
+  unitPageMap,
+  withLinkedUnits,
+  withParent,
+} from '../../lib/hierarchy';
+import { formatBdt, formatBdtRange, formatNumber, fromBnDigits, parseBdtRangeInput, sanitizeSlugInput, slugify } from '../../lib/format';
+import { formatFacings, resolveFacings } from '../../lib/facing';
 import { normalizePropertyId } from '../../lib/propertyId';
 import {
   displayTitle,
@@ -64,13 +85,20 @@ import { extractEmbedSrc } from '../../lib/media';
 import { normalizeAmenities } from '../../lib/amenities';
 import {
   addCustomSection,
+  clearAllSectionSync,
+  createId,
   editorSectionId,
   enableSection,
+  hasOwnSyncableSectionContent,
+  initSectionSyncForLinkedListing,
+  isSectionSyncedWithProject,
+  isSyncableSectionType,
   moveSection,
   normalizeSections,
   removeSection,
   SECTION_META,
   sectionLabel,
+  setSectionSync,
   updateCustomSection,
 } from '../../lib/sections';
 import { validateListing } from '../../lib/listingValidation';
@@ -78,7 +106,6 @@ import { useAuth } from '../../context/AuthContext';
 import { Link, navigate } from '../../lib/router';
 import {
   EditorSection,
-  errorText,
   Field,
   NumberInput,
   Repeater,
@@ -87,16 +114,18 @@ import {
   TextArea,
   TextInput,
   Toggle,
-  useToasts,
 } from '../../components/manage/fields';
+import { errorText, useToasts } from '../../components/manage/feedback';
 import { UnitsEditor } from '../../components/manage/UnitsEditor';
 import { ScoreMeter } from '../../components/manage/ScoreMeter';
 import { AmenitiesEditor } from '../../components/manage/AmenitiesEditor';
 import { OverviewVisualsEditor, PhotosEditor, VideoEditor } from '../../components/manage/MediaEditors';
 import { ContactEditor } from '../../components/manage/ContactEditor';
+import { OwnerPicker } from '../../components/manage/OwnerPicker';
 import { SpecificationsEditor } from '../../components/manage/SpecificationsEditor';
 import { VerificationEditor } from '../../components/manage/VerificationEditor';
 import { AddSectionMenu, SectionControls } from '../../components/manage/SectionControls';
+import { ProjectSyncToggle, SyncedSectionPreview, UnsyncedSectionBar } from '../../components/manage/ProjectSectionSync';
 
 interface EditorProps {
   /** Undefined when creating a new listing. */
@@ -145,15 +174,25 @@ function readLocalDraft(uid: string): Listing | null {
 export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const { user } = useAuth();
   const uid = user?.uid || '';
-  const { push: toast, view: toastView } = useToasts();
+  const { push: toast, dismiss: dismissToast, view: toastView } = useToasts();
   const { listing: existing, loading } = useListingById(id || null);
   const { listings: allListings, loading: allLoading } = useAllListings(true);
+  const { owners, ownersById } = useOwners(true);
 
-  const [form, setForm] = useState<Listing>(() => emptyListing(uid));
+  const [form, setForm] = useState<Listing>(() => {
+    if (id && existing) {
+      return existing.kind === 'single' && existing.parent?.id
+        ? { ...existing, sections: initSectionSyncForLinkedListing(existing) }
+        : existing;
+    }
+    return emptyListing(uid);
+  });
   const [autoSlug, setAutoSlug] = useState(!id);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [creatingUnitId, setCreatingUnitId] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
   const [checkIntent, setCheckIntent] = useState<'draft' | 'publish' | null>(null);
@@ -170,12 +209,26 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
     () => (form.parent?.id ? allListings.find((l) => l.id === form.parent?.id) ?? null : null),
     [allListings, form.parent?.id]
   );
+  const parentOwner = useMemo(
+    () => (parentProject?.ownerId ? ownersById.get(parentProject.ownerId) ?? null : null),
+    [parentProject?.ownerId, ownersById]
+  );
   const ownUnit = useMemo(() => linkedUnit(form, parentProject), [form, parentProject]);
-  const effective = useMemo(() => withParent(form, parentProject), [form, parentProject]);
+  const syncedOwnUnit = useMemo(() => (ownUnit ? syncUnitFromListing(ownUnit, form) : undefined), [ownUnit, form]);
   const childListings = useMemo(() => (form.id ? allListings.filter((l) => l.parent?.id === form.id) : []), [allListings, form.id]);
-  const unitPages = useMemo(() => unitPageMap(childListings), [childListings]);
+  const effective = useMemo(
+    () => (form.kind === 'project' ? withLinkedUnits(form, childListings) : withParent(form, parentProject)),
+    [form, childListings, parentProject]
+  );
+  const unitPages = useMemo(() => unitPageMap(childListings, form.units), [childListings, form.units]);
   const siblingUnitPages = useMemo(
-    () => (parentProject ? unitPageMap(allListings.filter((l) => l.parent?.id === parentProject.id && l.id !== form.id)) : {}),
+    () =>
+      parentProject
+        ? unitPageMap(
+            allListings.filter((l) => l.parent?.id === parentProject.id && l.id !== form.id),
+            parentProject.units
+          )
+        : {},
     [allListings, parentProject, form.id]
   );
   const sections = useMemo(() => normalizeSections(form.sections).filter((s) => s.type !== 'video'), [form.sections]);
@@ -191,24 +244,46 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   /* ── Initialisation ───────────────────────────────────────────── */
 
   // Existing listing: load once, then accept remote updates only while there are no local edits.
-  const loadedKey = useRef<string | null>(null);
+  const loadedKey = useRef<string | null>(id && existing ? `${existing.id}:${existing.updatedAt}` : null);
+  const hydratedUnitKey = useRef<string | null>(null);
   useEffect(() => {
     if (!existing) return;
     const key = `${existing.id}:${existing.updatedAt}`;
     if (loadedKey.current === key) return;
     if (loadedKey.current && hasChangesRef.current) return;
     loadedKey.current = key;
-    setForm(existing);
+    hydratedUnitKey.current = null;
+    setForm(
+      existing.kind === 'single' && existing.parent?.id
+        ? { ...existing, sections: initSectionSyncForLinkedListing(existing) }
+        : existing
+    );
     setAutoSlug(false);
   }, [existing]);
 
-  // New listing: from ?parent=&unit= query, or a locally saved draft.
+  // Hydrate legacy linked single listings (saved before single units became the source of truth)
+  // once the parent project loads, without overwriting any user edits.
+  useEffect(() => {
+    if (!existing || !parentProject || !ownUnit) return;
+    if (hasChangesRef.current) return;
+    if (hasOwnUnitCore(form)) return;
+    const hKey = `${existing.id}:${existing.updatedAt}:${parentProject.id}:${ownUnit.id}`;
+    if (hydratedUnitKey.current === hKey) return;
+    hydratedUnitKey.current = hKey;
+    setForm((prev) => {
+      if (hasChangesRef.current || hasOwnUnitCore(prev)) return prev;
+      return hydrateLegacyFromUnit(prev, ownUnit);
+    });
+  }, [existing, parentProject, ownUnit, form]);
+
+  // New listing: from ?parent=&unit= or ?owner= query, or a locally saved draft.
   const newInitDone = useRef(false);
   useEffect(() => {
     if (id || newInitDone.current) return;
     const params = new URLSearchParams(window.location.search);
     const qParent = params.get('parent');
     const qUnit = params.get('unit');
+    const qOwner = params.get('owner');
     if (qParent) {
       const proj = allListings.find((l) => l.id === qParent);
       if (!proj && allLoading) return; // wait for the project to load
@@ -218,8 +293,24 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
         setForm(draftFromUnit(proj, unit, uid));
         setAutoSlug(false);
       } else {
-        setForm((prev) => ({ ...prev, kind: 'single', parent: { id: qParent, ...(qUnit ? { unitId: qUnit } : {}) } }));
+        setForm((prev) => {
+          const baseSections = normalizeSections(
+            proj?.sections ? proj.sections.filter((s) => s.type !== 'custom') : prev.sections
+          ).map((s) => (isSyncableSectionType(s.type) ? { ...s, syncWithProject: true } : s));
+          return {
+            ...prev,
+            kind: 'single',
+            parent: { id: qParent, ...(qUnit ? { unitId: qUnit } : {}) },
+            sections: baseSections,
+            ...(proj ? { core: { ...prev.core, totalFloors: proj.core.totalFloors, floorSummary: proj.core.floorSummary } } : {}),
+          };
+        });
       }
+      return;
+    }
+    if (qOwner) {
+      newInitDone.current = true;
+      setForm((prev) => ({ ...prev, ownerId: qOwner }));
       return;
     }
     newInitDone.current = true;
@@ -255,6 +346,18 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [hasChanges]);
 
+  // Close confirmation modals on Escape.
+  useEffect(() => {
+    if (!showDuplicateModal && !showDeleteModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (showDuplicateModal && !duplicating && !saving) setShowDuplicateModal(false);
+      if (showDeleteModal && !deleting) setShowDeleteModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDuplicateModal, showDeleteModal, duplicating, saving, deleting]);
+
   /* ── Editing helpers ──────────────────────────────────────────── */
 
   const edit = useCallback((fn: (prev: Listing) => Listing) => {
@@ -289,7 +392,8 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const setSections = (fn: (list: ListingSection[]) => ListingSection[]) =>
     edit((p) => ({ ...p, sections: fn(normalizeSections(p.sections)) }));
 
-  const currentPriceAmount = form.price.amount > 0 ? form.price.amount : ownUnit?.price || 0;
+  const currentPriceAmount =
+    form.price.amount > 0 ? form.price.amount : !hasOwnUnitCore(form) ? ownUnit?.price || 0 : 0;
   const currentMaxPriceAmount = form.price.maxAmount && form.price.maxAmount > 0 ? form.price.maxAmount : 0;
   const currentPriceLabel =
     form.price.label !== undefined
@@ -349,7 +453,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   };
 
   const fillRangeFromUnits = () => {
-    const priced = form.units.filter((u) => u.price > 0);
+    const priced = effective.units.filter((u) => u.price > 0);
     if (!priced.length) return;
     const avail = priced.filter((u) => u.status === 'available');
     const pool = avail.length ? avail : priced;
@@ -387,6 +491,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const navOrder = useMemo(
     () => [
       'basics',
+      'owner',
       'contact',
       'media',
       'header-title',
@@ -430,37 +535,40 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const quickJumpItems = useMemo<QuickJumpItem[]>(() => {
     const enabledSet = new Set(enabledSections.map((s) => s.id));
     const list: QuickJumpItem[] = [
-      { id: 'q-type', label: 'Listing Type, Category & Status', group: '01 · Basic Info', keywords: 'kind single project apartment duplex house land commercial ready ongoing upcoming status', target: 'basics', focusId: 'category' },
+      { id: 'q-type', label: 'Listing Type, Category & Status', group: '01 · Basic Info', keywords: 'kind single project apartment flat duplex house land commercial ready ongoing upcoming status', target: 'basics', focusId: 'category' },
       ...(isProject
         ? []
         : [{ id: 'q-parent', label: 'Project Link & Unit Sync', group: '01 · Basic Info', keywords: 'parent project unit link building standalone', target: 'basics', focusId: 'parent-project-select' }]),
       { id: 'q-slug', label: 'URL Slug & Property ID', group: '01 · Basic Info', keywords: 'url link slug property id code jnp reference', target: 'basics', focusId: 'slug' },
       { id: 'q-featured', label: 'Featured on Home Page', group: '01 · Basic Info', keywords: 'featured highlight homepage top', target: 'basics', focusId: 'featured-toggle' },
+      { id: 'q-owner', label: 'Property Owner (Individual / Company)', group: '01 · Owner', keywords: 'owner developer company individual seller landlord logo profile link', target: 'owner', focusId: 'listing-owner-select' },
       { id: 'q-contact', label: 'Contact Person, Phone & WhatsApp', group: '01 · Contact Info', keywords: 'contact name designation company phone call whatsapp email hours office address advisor', target: 'contact', focusId: 'contact-phone' },
       { id: 'q-photos', label: 'Cover Photo & Gallery', group: '02 · Photo Gallery', keywords: 'photos images cover hero gallery pictures room caption', target: 'media', focusId: 'photos-add' },
       { id: 'q-title', label: 'Title, Title Mode & Asking Price', group: '03 · Property Header', keywords: 'title name price bdt range bangla headline negotiable amount min max', target: 'header-title', focusId: 'title' },
       { id: 'q-address', label: 'Area, City & Full Address', group: '03 · Property Header', keywords: 'address location area city road house block dhaka bashundhara', target: 'location', focusId: 'loc-area' },
       {
         id: 'q-specs',
-        label: isProject ? 'Storeys / Total Floors' : 'Area (sq ft), Beds, Baths & Balconies',
+        label: isProject ? 'Land (katha), Total Floors & Breakdown' : 'Area (sq ft), Beds, Baths & Balconies',
         group: '03 · Property Header',
-        keywords: isProject ? 'storeys floors height headline specs' : 'size sqft area bedrooms beds bathrooms baths balconies land katha headline specs',
+        keywords: isProject ? 'land katha storeys floors height breakdown configuration b+g+9 basement units size headline specs জমি তলা ইউনিট সাইজ' : 'size sqft area bedrooms beds bathrooms baths balconies land katha headline specs',
         target: 'specs',
-        focusId: isProject ? 'proj-floors' : 'core-size',
+        focusId: isProject ? 'proj-land' : 'core-size',
       },
       { id: 'q-video', label: 'Project Overview Video', group: '04 · Overview', keywords: 'video youtube vimeo drive embed walkthrough tour', target: 'project-video', focusId: 'video-url' },
       { id: 'q-desc', label: 'Overview Description (Bangla)', group: '04 · Overview', keywords: 'description summary bangla overview text about narrative', target: 'overview-description', focusId: 'summary' },
       {
         id: 'q-details',
-        label: isProject ? 'Land, Parking & Handover' : 'Floor, Facing, Parking, Land & Handover',
+        label: isProject ? 'Parking & Handover' : 'Floor, Total Floors & Handover',
         group: '04 · Overview',
-        keywords: 'property details floor total floors facing orientation parking car land katha handover date',
+        keywords: isProject
+          ? 'property details parking car handover date'
+          : 'property details floor total floors handover date',
         target: 'overview-details',
-        focusId: isProject ? 'proj-land' : 'core-floor',
+        focusId: isProject ? 'proj-parking' : 'core-floor',
       },
       { id: 'q-visuals', label: 'Overview Visuals (Floor Plan, Satellite)', group: '04 · Overview', keywords: 'visuals floor plan satellite image site plan layout map frame', target: 'overview-visuals' },
       ...(isProject
-        ? [{ id: 'q-units', label: 'Available Units & Floor Generator', group: '05 · Available Units', keywords: 'units stack floor table generate apartment code price status', target: 'units' }]
+        ? [{ id: 'q-units', label: 'Available Units & Floor Generator', group: '05 · Available Units', keywords: 'units stack floor table generate apartment flat code price status', target: 'units' }]
         : []),
     ];
 
@@ -498,9 +606,9 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
 
     list.push({
       id: 'q-publish',
-      label: 'Visibility, SEO & Delete Property',
+      label: 'Visibility, Duplicate, SEO & Delete',
       group: `${String(publishNum).padStart(2, '0')} · Publishing & SEO`,
-      keywords: 'publish draft archive visibility seo search title description meta delete discard lifecycle',
+      keywords: 'publish draft archive duplicate copy clone visibility seo search title description meta delete discard lifecycle',
       target: 'publish',
       focusId: 'seo-title',
     });
@@ -531,12 +639,26 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
 
   /* ── Persistence ──────────────────────────────────────────────── */
 
-  const handleSave = async (target?: PublishState) => {
-    if (saving || deleting) return;
+  const handleSave = async (
+    target?: PublishState,
+    opts?: { skipNavigate?: boolean }
+  ): Promise<Listing | null> => {
+    if (saving || deleting || duplicating) return null;
     const prevPublish = form.publish;
     const publish = target ?? form.publish;
-    const rawCandidate: Listing = { ...form, publish };
-    const effectiveCandidate = withParent(rawCandidate, parentProject);
+    const canonicalParent =
+      form.kind === 'single' && form.parent?.id
+        ? { id: form.parent.id, ...(ownUnit ? { unitId: ownUnit.id } : form.parent.unitId ? { unitId: form.parent.unitId } : {}) }
+        : form.parent;
+    const baseCandidate: Listing = { ...form, publish, parent: canonicalParent };
+    const rawCandidate: Listing =
+      baseCandidate.kind === 'single' && parentProject
+        ? applyProjectFloorSpecs(baseCandidate, parentProject)
+        : baseCandidate;
+    const effectiveCandidate =
+      rawCandidate.kind === 'project'
+        ? withLinkedUnits(rawCandidate, childListings)
+        : withParent(rawCandidate, parentProject);
     const resolvedTitle =
       rawCandidate.title.trim() || (rawCandidate.titleMode === 'price' ? fallbackListingName(effectiveCandidate) : '');
     const fallbackSlug =
@@ -548,15 +670,17 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       ...rawCandidate,
       propertyId: normalizedPropertyId || rawCandidate.propertyId,
       title: resolvedTitle,
-      slug: form.slug.trim() || fallbackSlug,
+      slug: slugify(form.slug) || fallbackSlug,
     };
     const intent = publish === 'published' ? 'publish' : 'draft';
-    const found = validateListing(candidate, withParent(candidate, parentProject), intent);
+    const resolvedCandidate =
+      candidate.kind === 'project' ? withLinkedUnits(candidate, childListings) : withParent(candidate, parentProject);
+    const found = validateListing(candidate, resolvedCandidate, intent);
     setCheckIntent(intent);
     if (found.length) {
       toast(`Please fix ${found.length} issue${found.length > 1 ? 's' : ''} before ${publish === 'published' ? 'publishing' : 'saving'}.`, 'error');
       scrollTo(found[0].target);
-      return;
+      return null;
     }
 
     setSaving(true);
@@ -565,40 +689,66 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       if (await isSlugTaken(candidate.slug, existingDocId)) {
         toast(`The URL "${candidate.slug}" is already used by another listing.`, 'error');
         scrollTo('basics', 'slug');
-        return;
+        return null;
+      }
+      if (candidate.kind === 'single' && candidate.parent?.id && candidate.parent?.unitId) {
+        const conflict = await isUnitLinkTaken(candidate.parent.id, candidate.parent.unitId, existingDocId, ownUnit?.code);
+        if (conflict) {
+          toast(
+            `Unit ${ownUnit?.code || candidate.parent.unitId} is already linked to "${conflict.title}". Choose another unit.`,
+            'error'
+          );
+          scrollTo('basics', 'parent-unit-select');
+          return null;
+        }
       }
       let finalPropertyId = normalizedPropertyId;
       if (finalPropertyId) {
         if (await isPropertyIdTaken(finalPropertyId, existingDocId)) {
           toast(`The Property ID "${finalPropertyId}" is already used by another listing. Click Generate for a new one.`, 'error');
           scrollTo('basics', 'property-id');
-          return;
+          return null;
         }
       } else {
         finalPropertyId = await generateUniquePropertyId(existingDocId);
       }
-      const docId = await saveListing({ ...candidate, propertyId: finalPropertyId }, uid || 'admin');
-      setForm((prev) => ({ ...prev, id: docId, propertyId: finalPropertyId, slug: candidate.slug, publish }));
+      const savedListing: Listing = { ...candidate, propertyId: finalPropertyId };
+      const docId = await saveListing(savedListing, uid || 'admin');
+      const finalSaved: Listing = { ...savedListing, id: docId, publish };
+      setForm((prev) => ({
+        ...prev,
+        id: docId,
+        propertyId: finalPropertyId,
+        slug: candidate.slug,
+        parent: candidate.parent,
+        core: candidate.core,
+        publish,
+      }));
       setHasChanges(false);
       setCheckIntent(null);
 
+      const syncNote =
+        candidate.kind === 'single' && parentProject && ownUnit
+          ? ` Synced Unit ${ownUnit.code} in ${parentProject.title}.`
+          : '';
+
       if (target === 'published' && prevPublish !== 'published') {
-        toast('Property published and live on the showcase.', 'ok');
+        toast(`Property published and live on the showcase.${syncNote}`, 'ok');
       } else if (target === 'draft' && prevPublish === 'published') {
-        toast('Property unpublished and moved to drafts.', 'ok');
+        toast(`Property unpublished and moved to drafts.${syncNote}`, 'ok');
       } else if (target === 'draft' && prevPublish === 'archived') {
-        toast('Property restored from archive to drafts.', 'ok');
+        toast(`Property restored from archive to drafts.${syncNote}`, 'ok');
       } else if (target === 'archived' && prevPublish !== 'archived') {
-        toast('Property archived and hidden from public view.', 'ok');
+        toast(`Property archived and hidden from public view.${syncNote}`, 'ok');
       } else if (publish === 'published') {
-        toast('Saved and published.', 'ok');
+        toast(`Saved and published.${syncNote}`, 'ok');
       } else if (publish === 'archived') {
-        toast('Saved in archive.', 'ok');
+        toast(`Saved in archive.${syncNote}`, 'ok');
       } else {
-        toast('Draft saved.', 'ok');
+        toast(`Draft saved.${syncNote}`, 'ok');
       }
 
-      if (!id) {
+      if (!id && !opts?.skipNavigate) {
         try {
           localStorage.removeItem(DRAFT_KEY);
         } catch {
@@ -606,15 +756,60 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
         }
         navigate(`/manage/edit/${docId}`, { replace: true });
       }
+      return finalSaved;
     } catch (err) {
       toast(errorText(err), 'error');
+      return null;
     } finally {
       setSaving(false);
     }
   };
 
+  const executeDuplicate = async (mode: 'current' | 'save-first' | 'saved') => {
+    if (saving || deleting || duplicating) return;
+    setShowDuplicateModal(false);
+
+    let sourceListing: Listing;
+    if (mode === 'save-first') {
+      const saved = await handleSave(undefined, { skipNavigate: true });
+      if (!saved) return;
+      sourceListing = saved;
+    } else if (mode === 'saved' && existing) {
+      sourceListing = existing;
+    } else {
+      sourceListing = form;
+    }
+
+    setDuplicating(true);
+    const infoId = toast('Duplicating property listing…', 'info', 10000);
+    try {
+      const result = await duplicateListing(sourceListing, uid || 'admin', {
+        parentProject,
+        projectChildren: sourceListing.kind === 'project' ? childListings : undefined,
+      });
+      dismissToast(infoId);
+      toast(formatDuplicateSuccessMessage(result), 'ok', 5500);
+      hasChangesRef.current = false;
+      setHasChanges(false);
+      navigate(`/manage/edit/${result.id}`);
+    } catch (err) {
+      dismissToast(infoId);
+      toast(errorText(err), 'error');
+      setDuplicating(false);
+    }
+  };
+
+  const handleDuplicateClick = () => {
+    if (saving || deleting || duplicating) return;
+    if (hasChanges) {
+      setShowDuplicateModal(true);
+      return;
+    }
+    void executeDuplicate('current');
+  };
+
   const handleDelete = async () => {
-    if (deleting || saving) return;
+    if (deleting || saving || duplicating) return;
     setDeleting(true);
     try {
       const targetId = form.id || id;
@@ -647,12 +842,12 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       let projectId = form.id;
       const slug = form.slug.trim() || slugify(form.title);
       if (!projectId || projectId.startsWith('seed-') || hasChanges) {
-        projectId = await saveListing({ ...form, slug }, uid || 'admin');
+        projectId = await saveListing({ ...effective, slug }, uid || 'admin');
         setForm((prev) => ({ ...prev, id: projectId, slug }));
         setHasChanges(false);
         if (!id) navigate(`/manage/edit/${projectId}`, { replace: true });
       }
-      await createUnitListing({ ...form, id: projectId, slug }, unit, uid || 'admin');
+      await createUnitListing({ ...effective, id: projectId, slug }, unit, uid || 'admin');
       toast(`Draft page created for unit ${unit.code}.`, 'ok');
     } catch (err) {
       toast(errorText(err), 'error');
@@ -687,9 +882,77 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const isArchived = form.publish === 'archived';
   const isDraft = form.publish === 'draft';
   const isPersisted = Boolean(form.id || id);
-  const inheritsFromProject = !!parentProject;
+  const inheritsFromProject = form.kind === 'single' && Boolean(parentProject && parentProject.kind === 'project');
 
-  const isSection1Active = activeSection === 'basics' || activeSection === 'contact';
+  const toggleSectionSync = (type: SyncableSectionType, next: boolean) => {
+    setSections((l) => setSectionSync(l, type, next));
+  };
+
+  const copySectionFromProject = (type: SyncableSectionType) => {
+    if (!parentProject) return;
+    const projectLabel = displayTitle(parentProject) || parentProject.title || 'the project';
+    if (!hasOwnSyncableSectionContent(parentProject, type)) {
+      toast(`"${projectLabel}" has no ${SECTION_META[type].label} content to copy yet. Add it on the project first.`, 'info');
+      return;
+    }
+    if (
+      hasOwnSyncableSectionContent(form, type) &&
+      !window.confirm(`Replace this property's current ${SECTION_META[type].label} values with a copy from "${projectLabel}"?`)
+    ) {
+      return;
+    }
+    edit((prev) => {
+      const nextSections = setSectionSync(normalizeSections(prev.sections), type, false);
+      switch (type) {
+        case 'amenities':
+          return {
+            ...prev,
+            sections: nextSections,
+            amenities: normalizeAmenities(parentProject.amenities)
+              .filter((a) => a.label.trim())
+              .map((a) => ({ ...a })),
+          };
+        case 'location':
+          return {
+            ...prev,
+            sections: nextSections,
+            location: { ...prev.location, mapEmbedUrl: parentProject.location.mapEmbedUrl?.trim() || '' },
+            nearby: parentProject.nearby.filter((p) => p.name.trim()).map((p) => ({ ...p })),
+          };
+        case 'legal':
+          return {
+            ...prev,
+            sections: nextSections,
+            trust: {
+              ...prev.trust,
+              developer: parentProject.trust.developer || '',
+              rajukApproval: parentProject.trust.rajukApproval || '',
+              landTitle: parentProject.trust.landTitle || '',
+            },
+          };
+        case 'verification':
+          return {
+            ...prev,
+            sections: nextSections,
+            verification: normalizeVerification(parentProject.verification)
+              .filter((v) => v.label.trim())
+              .map((v) => ({ ...v, id: createId('ver') })),
+          };
+        case 'progress':
+          return {
+            ...prev,
+            sections: nextSections,
+            trust: {
+              ...prev.trust,
+              milestones: parentProject.trust.milestones.filter((m) => m.label.trim()).map((m) => ({ ...m })),
+            },
+          };
+      }
+    });
+    toast(`Copied ${SECTION_META[type].label} from ${projectLabel}.`, 'info');
+  };
+
+  const isSection1Active = activeSection === 'basics' || activeSection === 'owner' || activeSection === 'contact';
   const isHeaderActive = activeSection === 'header' || activeSection === 'header-title' || activeSection === 'location' || activeSection === 'specs';
   const isOverviewActive =
     activeSection === 'overview' ||
@@ -702,20 +965,47 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   /* ── Section content ──────────────────────────────────────────── */
 
   const renderSectionBody = (s: ListingSection) => {
+    const syncType = isSyncableSectionType(s.type) ? s.type : null;
+    if (inheritsFromProject && parentProject && syncType && isSectionSyncedWithProject(form, syncType)) {
+      return (
+        <SyncedSectionPreview
+          sectionType={syncType}
+          parentProject={parentProject}
+          onTurnOff={() => toggleSectionSync(syncType, false)}
+          onCopyAndCustomize={() => copySectionFromProject(syncType)}
+          onBeforeNavigate={confirmLeave}
+        />
+      );
+    }
+
     switch (s.type) {
       case 'specifications':
         return <SpecificationsEditor facts={specFacts} onChange={setSpecFacts} />;
       case 'amenities':
         return (
           <>
-            {inheritsFromProject && form.amenities.length === 0 && <InheritNote what="সুযোগ-সুবিধা" project={parentProject!.title} />}
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="amenities"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('amenities')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
             <AmenitiesEditor value={form.amenities} onChange={(amenities) => update('amenities', amenities)} />
           </>
         );
       case 'location':
         return (
           <>
-            {inheritsFromProject && form.nearby.length === 0 && <InheritNote what="nearby places and map" project={parentProject!.title} />}
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="location"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('location')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
             <Field label="Google Maps Embed Link" htmlFor="map-embed" hint="In Google Maps choose Share → Embed a map, and paste the link or the whole <iframe> code.">
               <TextInput
                 id="map-embed"
@@ -768,13 +1058,20 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       case 'legal':
         return (
           <>
-            {inheritsFromProject && <InheritNote what="empty fields" project={parentProject!.title} />}
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="legal"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('legal')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
             <div className="grid sm:grid-cols-3 gap-5">
               <Field label="Developer" htmlFor="trust-developer">
                 <TextInput
                   id="trust-developer"
                   value={form.trust.developer}
-                  placeholder={parentProject?.trust.developer || 'e.g. Total Barakah Housing'}
+                  placeholder="e.g. Total Barakah Housing"
                   onChange={(developer) => updateTrust({ developer })}
                   maxLength={120}
                 />
@@ -803,14 +1100,28 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       case 'verification':
         return (
           <>
-            {inheritsFromProject && form.verification.length === 0 && <InheritNote what="verification checks" project={parentProject!.title} />}
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="verification"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('verification')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
             <VerificationEditor value={form.verification} onChange={(verification) => update('verification', verification)} />
           </>
         );
       case 'progress':
         return (
           <>
-            {inheritsFromProject && form.trust.milestones.length === 0 && <InheritNote what="milestones" project={parentProject!.title} />}
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="progress"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('progress')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
             <Repeater
               idPrefix="milestones"
               items={form.trust.milestones}
@@ -923,7 +1234,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             <button
               id="editor-delete-top"
               type="button"
-              disabled={saving || deleting}
+              disabled={saving || deleting || duplicating}
               onClick={() => setShowDeleteModal(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-red-500/25 bg-red-500/[0.06] hover:bg-red-500/15 hover:border-red-500/45 text-red-700 text-[11px] font-mono uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
               title={isPersisted ? 'Permanently delete this property' : 'Discard unsaved draft'}
@@ -938,7 +1249,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <button
                 id="editor-archive"
                 type="button"
-                disabled={saving || deleting}
+                disabled={saving || deleting || duplicating}
                 onClick={() => handleSave('archived')}
                 className="btn-quiet"
                 title="Archive this property and hide from public view"
@@ -952,7 +1263,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <button
                 id="editor-unpublish"
                 type="button"
-                disabled={saving || deleting}
+                disabled={saving || deleting || duplicating}
                 onClick={() => handleSave('draft')}
                 className="btn-quiet"
                 title="Unpublish and move back to Drafts"
@@ -965,7 +1276,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <button
                 id="editor-unpublish"
                 type="button"
-                disabled={saving || deleting}
+                disabled={saving || deleting || duplicating}
                 onClick={() => handleSave('draft')}
                 className="btn-quiet"
                 title="Restore from Archive to Drafts"
@@ -978,7 +1289,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <button
                 id="editor-publish"
                 type="button"
-                disabled={saving || deleting}
+                disabled={saving || deleting || duplicating}
                 onClick={() => handleSave('published')}
                 className="btn-quiet"
                 title="Validate and publish live on public showcase"
@@ -987,7 +1298,22 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               </button>
             )}
 
-            {/* 4. Preview */}
+            {/* 4. Duplicate */}
+            {isPersisted && (
+              <button
+                id="editor-duplicate"
+                type="button"
+                disabled={saving || deleting || duplicating}
+                onClick={handleDuplicateClick}
+                className="btn-quiet"
+                title="Create a draft copy of this property"
+              >
+                {duplicating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{duplicating ? 'Duplicating…' : 'Duplicate'}</span>
+              </button>
+            )}
+
+            {/* 5. Preview */}
             {form.id && form.slug && (
               <a
                 href={`/property/${form.slug}`}
@@ -1000,11 +1326,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               </a>
             )}
 
-            {/* 5. Save Changes (rightmost) */}
+            {/* 6. Save Changes (rightmost) */}
             <button
               id="editor-save"
               type="button"
-              disabled={saving || deleting}
+              disabled={saving || deleting || duplicating}
               onClick={() => handleSave()}
               className="btn-gold !py-2.5 !px-5"
             >
@@ -1071,6 +1397,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                     onClick={() => scrollTo('basics')}
                   />
                   <NavItem label="Basic Information" indent active={activeSection === 'basics'} onClick={() => scrollTo('basics')} />
+                  <NavItem label="Property Owner" indent active={activeSection === 'owner'} onClick={() => scrollTo('owner')} />
                   <NavItem label="Contact Information" indent active={activeSection === 'contact'} onClick={() => scrollTo('contact')} />
 
                   <NavGroupLabel className="pt-2.5">User Panel Order</NavGroupLabel>
@@ -1122,6 +1449,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                       key={s.id}
                       label={sectionLabel(s)}
                       indent
+                      badge={
+                        inheritsFromProject && isSyncableSectionType(s.type) && isSectionSyncedWithProject(form, s.type)
+                          ? 'Synced'
+                          : undefined
+                      }
                       active={activeSection === editorSectionId(s)}
                       onClick={() => scrollTo(editorSectionId(s))}
                     />
@@ -1179,10 +1511,16 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                     idPrefix="kind"
                     value={form.kind}
                     onChange={(k) =>
-                      edit((p) => ({ ...p, kind: k, ...(k === 'project' ? { parent: undefined } : {}) }))
+                      edit((p) => ({
+                        ...p,
+                        kind: k,
+                        ...(k === 'project'
+                          ? { parent: undefined, sections: clearAllSectionSync(normalizeSections(p.sections)) }
+                          : {}),
+                      }))
                     }
                     options={[
-                      { value: 'single', label: 'Single Property', hint: 'One flat, house or plot' },
+                      { value: 'single', label: 'Single Property', hint: 'One apartment/flat, house or plot' },
                       { value: 'project', label: 'Project', hint: 'A building with multiple units' },
                     ]}
                   />
@@ -1229,7 +1567,20 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                         id="parent-project-select"
                         className="lux-select"
                         value={form.parent?.id || ''}
-                        onChange={(e) => update('parent', e.target.value ? { id: e.target.value } : undefined)}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          const pickedProject = nextId ? projects.find((p) => p.id === nextId) : undefined;
+                          edit((prev) => ({
+                            ...prev,
+                            parent: nextId ? { id: nextId } : undefined,
+                            sections: nextId
+                              ? initSectionSyncForLinkedListing(prev)
+                              : clearAllSectionSync(normalizeSections(prev.sections)),
+                            ...(pickedProject
+                              ? { core: { ...prev.core, totalFloors: pickedProject.core.totalFloors, floorSummary: pickedProject.core.floorSummary } }
+                              : {}),
+                          }));
+                        }}
                       >
                         <option value="">Standalone property</option>
                         {projects.map((p) => (
@@ -1240,19 +1591,26 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                       </select>
                     </Field>
                     {parentProject && (
-                      <Field label="Unit" htmlFor="parent-unit-select" hint="Size, rooms, floor, facing, price and availability come from this unit.">
+                      <Field
+                        label="Unit"
+                        htmlFor="parent-unit-select"
+                        hint="Basic info (area, beds, baths, balconies, price) edited on this unit page syncs to the project. Floor, total floors, facing, and availability status are taken from the project."
+                      >
                         <select
                           id="parent-unit-select"
                           className="lux-select"
-                          value={form.parent?.unitId || ''}
+                          value={ownUnit?.id || form.parent?.unitId || ''}
                           onChange={(e) => {
                             const unitId = e.target.value || undefined;
                             const picked = parentProject.units.find((u) => u.id === unitId);
                             edit((prev) => {
-                              const next: Listing = { ...prev, parent: { id: parentProject.id, ...(unitId ? { unitId } : {}) } };
-                              if (picked && !prev.title.trim()) {
-                                next.title = `${parentProject.title} · Unit ${picked.code}`;
-                                if (autoSlug) next.slug = `${parentProject.slug}-${slugify(picked.code)}`.slice(0, 80);
+                              let next: Listing = { ...prev, parent: { id: parentProject.id, ...(unitId ? { unitId } : {}) } };
+                              if (picked) {
+                                next = prefillUnitSpecsIfEmpty(next, picked, parentProject);
+                                if (!prev.title.trim()) {
+                                  next.title = `${parentProject.title} · Unit ${picked.code}`;
+                                  if (autoSlug) next.slug = `${parentProject.slug}-${slugify(picked.code)}`.slice(0, 80);
+                                }
                               }
                               return next;
                             });
@@ -1261,10 +1619,16 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                           <option value="">Not linked to a unit</option>
                           {parentProject.units.map((u) => {
                             const takenBy = siblingUnitPages[u.id];
+                            const uDisplay = takenBy
+                              ? syncUnitFromListing(u, takenBy)
+                              : u.id === ownUnit?.id
+                                ? syncUnitFromListing(u, form)
+                                : u;
+                            const uFacing = formatFacings(resolveFacings(uDisplay));
                             return (
                               <option key={u.id} value={u.id} disabled={!!takenBy}>
-                                Unit {u.code} · Floor {u.floor} · {formatNumber(u.sizeSqft)} sq ft · {u.beds} bed · {u.baths} bath · {u.balconies ?? 0} balcony ·{' '}
-                                {formatBdt(u.price, { short: true })} ({u.status})
+                                Unit {uDisplay.code} · Floor {uDisplay.floor} · {formatNumber(uDisplay.sizeSqft)} sq ft · {uDisplay.beds} bed · {uDisplay.baths} bath · {uDisplay.balconies ?? 0} balcony
+                                {uFacing ? ` · ${uFacing}` : ''} · {formatBdt(uDisplay.price, { short: true })} ({uDisplay.status})
                                 {takenBy ? ` (page: ${takenBy.title})` : ''}
                               </option>
                             );
@@ -1275,7 +1639,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                   </div>
                   {parentProject && (
                     <p className="text-xs text-[#4A433B] leading-relaxed">
-                      Empty fields (location, photos, contact, amenities, legal details) use the values from <strong>{parentProject.title}</strong>.
+                      Unit basic specs &amp; price edited on this page sync to <strong>{parentProject.title}</strong>. Use the <strong>Sync with Project</strong> button on Amenities, Location &amp; Nearby, Legal &amp; Approvals, Verification, and Construction Progress to toggle project sync on or off per section.
                     </p>
                   )}
                 </div>
@@ -1291,7 +1655,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                       placeholder="the-barakah-residence"
                       onChange={(s) => {
                         setAutoSlug(false);
-                        update('slug', slugify(s));
+                        update('slug', sanitizeSlugInput(s));
                       }}
                     />
                     <button
@@ -1349,7 +1713,26 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               />
             </div>
 
-            {/* 1B. Contact Information */}
+            {/* 1B. Property Owner */}
+            <SubBlock
+              id="owner"
+              icon={UserRound}
+              title="Property Owner"
+              hint="Link an individual owner or real estate company. Displayed on listing cards, right below the significance card on the property page, and on the owner's profile page."
+            >
+              <OwnerPicker
+                value={form.ownerId}
+                owners={owners}
+                inheritedOwner={parentOwner}
+                inheritedFromTitle={parentProject?.title}
+                uid={uid}
+                onChange={(ownerId) => update('ownerId', ownerId)}
+                onBeforeNavigate={confirmLeave}
+                onToast={toast}
+              />
+            </SubBlock>
+
+            {/* 1C. Contact Information */}
             <SubBlock
               id="contact"
               icon={Phone}
@@ -1401,14 +1784,17 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               hint="Choose whether the headline displays the property name or the asking price in Bangla."
               first
             >
-              {form.kind === 'single' && parentProject && ownUnit && (
+              {form.kind === 'single' && parentProject && ownUnit && syncedOwnUnit && (
                 <div className="rounded-xl border border-[#9A6B3B]/30 bg-[#9A6B3B]/[0.05] p-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="text-sm text-[#3D362E]">
-                    <span className="mono-label block mb-1">Synced from unit {ownUnit.code}</span>
-                    {formatBdt(ownUnit.price)} · {formatNumber(ownUnit.sizeSqft)} sq ft · {ownUnit.beds} bed · {ownUnit.baths} bath · {ownUnit.balconies ?? 0} balcony · Floor {ownUnit.floor} · {ownUnit.facing} · {ownUnit.status}
+                    <span className="mono-label block mb-1">
+                      Source of truth for Unit {ownUnit.code} · Syncs to {parentProject.title}
+                    </span>
+                    {formatBdt(syncedOwnUnit.price)} · {formatNumber(syncedOwnUnit.sizeSqft)} sq ft · {syncedOwnUnit.beds} bed · {syncedOwnUnit.baths} bath · {syncedOwnUnit.balconies ?? 0} balcony · Floor {syncedOwnUnit.floor}
+                    {formatFacings(resolveFacings(syncedOwnUnit)) ? ` · ${formatFacings(resolveFacings(syncedOwnUnit))}` : ''} · {ownUnit.status}
                   </div>
                   <Link to={`/manage/edit/${parentProject.id}`} onClick={confirmLeave} className="btn-quiet !py-2 !text-[10.5px]">
-                    Edit Unit <ArrowUpRight className="w-3.5 h-3.5" />
+                    View Project <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
               )}
@@ -1561,7 +1947,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                 />
                 {isProject && (
                   <div className="flex flex-wrap items-center gap-2">
-                    {form.units.some((u) => u.price > 0) && (
+                    {effective.units.some((u) => u.price > 0) && (
                       <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-1.5 !px-3.5 !text-[10.5px]">
                         Use Unit Price Range
                       </button>
@@ -1620,12 +2006,13 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               hint="Shown in the primary stat strip at the bottom of the Property Header."
             >
               {form.kind === 'single' ? (
-                ownUnit ? (
-                  <p className="text-xs text-[#5C5346]">
-                    Area, bedrooms, bathrooms, and balconies are synced from <strong>Unit {ownUnit.code}</strong> in{' '}
-                    <strong>{parentProject?.title}</strong>.
-                  </p>
-                ) : (
+                <div className="space-y-4">
+                  {ownUnit && parentProject && (
+                    <p className="text-xs text-[#5C5346]">
+                      Area, bedrooms, bathrooms, and balconies edited here sync automatically to{' '}
+                      <strong>Unit {ownUnit.code}</strong> in <strong>{parentProject.title}</strong> when saved.
+                    </p>
+                  )}
                   <div className={`grid grid-cols-2 ${isLand ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-4`}>
                     <Field label="Area (sq ft)" htmlFor="core-size">
                       <NumberInput id="core-size" min={0} value={form.core.sizeSqft} placeholder="1850" onChange={(sizeSqft) => updateCore({ sizeSqft })} />
@@ -1645,15 +2032,34 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                       <NumberInput id="core-balconies" min={0} max={20} value={form.core.balconies} placeholder="2" onChange={(balconies) => updateCore({ balconies })} />
                     </Field>
                   </div>
-                )
+                </div>
               ) : (
-                <div className="grid sm:grid-cols-[200px_1fr] gap-5 items-end">
-                  <Field label="Total Floors (Storeys)" htmlFor="proj-floors">
-                    <NumberInput id="proj-floors" min={0} max={200} value={form.core.totalFloors} placeholder="12" onChange={(totalFloors) => updateCore({ totalFloors })} />
-                  </Field>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl">
+                    <Field label="Land (katha) · জমি" htmlFor="proj-land">
+                      <NumberInput id="proj-land" min={0} step={0.5} value={form.core.landKatha} placeholder="10" onChange={(landKatha) => updateCore({ landKatha })} />
+                    </Field>
+                    <Field label="Total Floors (Storeys) · তলা" htmlFor="proj-floors">
+                      <NumberInput id="proj-floors" min={0} max={200} value={form.core.totalFloors} placeholder="12" onChange={(totalFloors) => updateCore({ totalFloors })} />
+                    </Field>
+                    <Field
+                      label="Floor Details (Optional)"
+                      htmlFor="proj-floor-summary"
+                      hint="e.g. B+G+9 or 2B+G+12"
+                    >
+                      <TextInput
+                        id="proj-floor-summary"
+                        value={form.core.floorSummary}
+                        placeholder="e.g. B+G+9"
+                        maxLength={40}
+                        onChange={(v) => updateCore({ floorSummary: v || undefined })}
+                      />
+                    </Field>
+                  </div>
                   <div className="rounded-xl border border-[#181512]/10 bg-[#FAF7F2] px-4 py-3 text-xs text-[#5C5346] flex flex-wrap items-center justify-between gap-3">
                     <span>
-                      Total Units ({form.units.length}), Unit Sizes, Bedrooms, and Balconies in the header update automatically from{' '}
+                      <strong lang="bn" className="font-bn">ইউনিট</strong> ({effective.units.length}) and{' '}
+                      <strong lang="bn" className="font-bn">সাইজ</strong> in the header key card update automatically from{' '}
                       <strong>Available Units</strong>.
                     </span>
                     <button type="button" onClick={() => scrollTo('units')} className="font-mono text-[10.5px] uppercase tracking-wider text-[#9A6B3B] hover:text-[#684724] cursor-pointer shrink-0">
@@ -1713,61 +2119,148 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               hint="Shown in the Property Details specification list beneath the Overview description."
             >
               {form.kind === 'single' ? (
-                ownUnit ? (
-                  <p className="text-xs text-[#5C5346]">
-                    Floor, facing, and core unit specifications are synced from <strong>Unit {ownUnit.code}</strong> in{' '}
-                    <strong>{parentProject?.title}</strong>.
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    <div className={`grid grid-cols-2 ${isLand ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-4`}>
-                      <Field label="Floor" htmlFor="core-floor">
-                        <NumberInput id="core-floor" min={0} max={200} value={form.core.floor} placeholder="7" onChange={(floor) => updateCore({ floor })} />
-                      </Field>
-                      <Field label="Total Floors" htmlFor="core-total">
+                <div className="space-y-4">
+                  {parentProject && (
+                    <p className="text-xs text-[#5C5346]">
+                      {ownUnit ? (
+                        <>
+                          Floor and total floors are automatically taken from{' '}
+                          <strong>Unit {ownUnit.code}</strong> in <strong>{parentProject.title}</strong>. Building-level
+                          details (facing, parking, land, handover) are managed in the project.
+                        </>
+                      ) : (
+                        <>
+                          Total floors is automatically taken from <strong>{parentProject.title}</strong>. Select a unit
+                          in Project Link above to also take the floor number from the project, or enter it manually.
+                        </>
+                      )}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 gap-4 max-w-md">
+                    <Field
+                      label="Floor"
+                      htmlFor="core-floor"
+                      hint={
+                        parentProject && ownUnit
+                          ? `From Unit ${ownUnit.code} in ${parentProject.title}`
+                          : undefined
+                      }
+                    >
+                      {parentProject && ownUnit ? (
+                        <div
+                          id="core-floor"
+                          className="lux-input flex items-center justify-between gap-2 !bg-[#F6F2EA]/85 !border-[#9A6B3B]/25 text-[#3D362E] font-medium cursor-not-allowed select-none"
+                          title={`Managed in ${parentProject.title} (Unit ${ownUnit.code})`}
+                        >
+                          <span>{ownUnit.floor}</span>
+                          <Lock className="w-3.5 h-3.5 text-[#9A6B3B] shrink-0" aria-hidden="true" />
+                        </div>
+                      ) : (
+                        <NumberInput
+                          id="core-floor"
+                          min={0}
+                          max={200}
+                          value={form.core.floor}
+                          placeholder="7"
+                          onChange={(floor) => updateCore({ floor })}
+                        />
+                      )}
+                    </Field>
+                    <Field
+                      label="Total Floors"
+                      htmlFor="core-total"
+                      hint={parentProject ? `From ${parentProject.title}` : undefined}
+                    >
+                      {parentProject ? (
+                        <div
+                          id="core-total"
+                          className="lux-input flex items-center justify-between gap-2 !bg-[#F6F2EA]/85 !border-[#9A6B3B]/25 text-[#3D362E] font-medium cursor-not-allowed select-none"
+                          title={`Managed in ${parentProject.title}`}
+                        >
+                          <span>
+                            {parentProject.core.totalFloors ?? '—'}
+                            {parentProject.core.floorSummary ? ` (${parentProject.core.floorSummary})` : ''}
+                          </span>
+                          <Lock className="w-3.5 h-3.5 text-[#9A6B3B] shrink-0" aria-hidden="true" />
+                        </div>
+                      ) : (
                         <NumberInput
                           id="core-total"
                           min={0}
                           max={200}
                           value={form.core.totalFloors}
-                          placeholder={parentProject?.core.totalFloors ? String(parentProject.core.totalFloors) : '10'}
+                          placeholder="10"
                           onChange={(totalFloors) => updateCore({ totalFloors })}
                         />
-                      </Field>
-                      <Field label="Car Parking" htmlFor="core-parking">
-                        <NumberInput id="core-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} />
-                      </Field>
-                      {!isLand && (
-                        <Field label="Land (katha)" htmlFor="core-land">
-                          <NumberInput id="core-land" min={0} step={0.5} value={form.core.landKatha} placeholder="5" onChange={(landKatha) => updateCore({ landKatha })} />
-                        </Field>
                       )}
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-5">
-                      <Field label="Facing" htmlFor="core-facing">
-                        <TextInput id="core-facing" value={form.core.facing} placeholder="e.g. South-East" onChange={(facing) => updateCore({ facing })} maxLength={30} />
-                      </Field>
-                      {effective.construction !== 'ready' && (
-                        <Field label="Expected Handover" htmlFor="core-handover">
-                          <TextInput id="core-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} />
-                        </Field>
-                      )}
-                    </div>
-                  </div>
-                )
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  <Field label="Land (katha)" htmlFor="proj-land">
-                    <NumberInput id="proj-land" min={0} step={0.5} value={form.core.landKatha} placeholder="10" onChange={(landKatha) => updateCore({ landKatha })} />
-                  </Field>
-                  <Field label="Parking per Unit" htmlFor="proj-parking">
-                    <NumberInput id="proj-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} />
-                  </Field>
-                  {form.construction !== 'ready' && (
-                    <Field label="Expected Handover" htmlFor="proj-handover">
-                      <TextInput id="proj-handover" type="month" value={form.core.handover} onChange={(handover) => updateCore({ handover })} />
                     </Field>
+                  </div>
+                  {effective.construction !== 'ready' && (
+                    <div className="max-w-sm">
+                      <Field
+                        label="Expected Handover (Optional)"
+                        htmlFor="core-handover"
+                        hint={
+                          parentProject?.core.handover
+                            ? `Optional — leave empty to inherit from ${parentProject.title}.`
+                            : 'Optional — leave empty if handover date is not finalized.'
+                        }
+                      >
+                        <div className="flex items-center gap-2">
+                          <TextInput
+                            id="core-handover"
+                            type="month"
+                            value={form.core.handover}
+                            onChange={(v) => updateCore({ handover: v.trim() || undefined })}
+                          />
+                          {form.core.handover && (
+                            <button
+                              type="button"
+                              onClick={() => updateCore({ handover: undefined })}
+                              className="btn-quiet !py-2.5 !px-3 shrink-0 text-xs"
+                              title="Clear expected handover"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </Field>
+                    </div>
                   )}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+                    <Field label="Parking per Unit" htmlFor="proj-parking">
+                      <NumberInput id="proj-parking" min={0} max={20} value={form.core.parking} placeholder="1" onChange={(parking) => updateCore({ parking })} />
+                    </Field>
+                    {form.construction !== 'ready' && (
+                      <Field
+                        label="Expected Handover (Optional)"
+                        htmlFor="proj-handover"
+                        hint="Optional — leave empty if not finalized."
+                      >
+                        <div className="flex items-center gap-2">
+                          <TextInput
+                            id="proj-handover"
+                            type="month"
+                            value={form.core.handover}
+                            onChange={(v) => updateCore({ handover: v.trim() || undefined })}
+                          />
+                          {form.core.handover && (
+                            <button
+                              type="button"
+                              onClick={() => updateCore({ handover: undefined })}
+                              className="btn-quiet !py-2.5 !px-3 shrink-0 text-xs"
+                              title="Clear expected handover"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </Field>
+                    )}
+                  </div>
                 </div>
               )}
             </SubBlock>
@@ -1786,10 +2279,10 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               id="units"
               index="05"
               title="Available Units"
-              badge={`${form.units.length} unit${form.units.length === 1 ? '' : 's'}`}
-              intro="Interactive floor-by-floor unit stack shown below Overview on the project page. Create dedicated detail pages for individual units."
+              badge={`${effective.units.length} unit${effective.units.length === 1 ? '' : 's'}`}
+              intro="Interactive floor-by-floor unit stack shown below Overview on the project page. Linked single apartment/flat pages are the source of truth for their unit specs."
               actions={
-                form.units.some((u) => u.price > 0) ? (
+                effective.units.some((u) => u.price > 0) ? (
                   <button type="button" onClick={fillRangeFromUnits} className="btn-quiet !py-2 !px-3.5 !text-[10.5px]">
                     Sync Price Range
                   </button>
@@ -1797,10 +2290,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               }
             >
               <UnitsEditor
-                units={form.units}
+                units={effective.units}
                 unitPages={unitPages}
                 onCreateUnitPage={handleCreateUnitPage}
                 creatingUnitId={creatingUnitId}
+                onBeforeNavigate={confirmLeave}
                 onChange={(units) => update('units', units)}
               />
             </EditorSection>
@@ -1835,27 +2329,44 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             </div>
           )}
 
-          {enabledSections.map((s, i) => (
-            <EditorSection
-              key={s.id}
-              id={editorSectionId(s)}
-              title={sectionLabel(s)}
-              badge={s.type === 'custom' ? 'Custom' : undefined}
-              intro={s.type === 'custom' ? undefined : SECTION_META[s.type].description}
-              actions={
-                <SectionControls
-                  label={sectionLabel(s)}
-                  isFirst={i === 0}
-                  isLast={i === enabledSections.length - 1}
-                  isCustom={s.type === 'custom'}
-                  onMove={(dir) => setSections((l) => moveSection(l, s.id, dir))}
-                  onRemove={() => setSections((l) => removeSection(l, s.id))}
-                />
-              }
-            >
-              {renderSectionBody(s)}
-            </EditorSection>
-          ))}
+          {enabledSections.map((s, i) => {
+            const syncableType = inheritsFromProject && isSyncableSectionType(s.type) ? s.type : null;
+            const sectionSynced = syncableType ? isSectionSyncedWithProject(form, syncableType) : false;
+            return (
+              <EditorSection
+                key={s.id}
+                id={editorSectionId(s)}
+                title={sectionLabel(s)}
+                badge={s.type === 'custom' ? 'Custom' : undefined}
+                intro={s.type === 'custom' ? undefined : SECTION_META[s.type].description}
+                actions={
+                  <>
+                    {syncableType && parentProject && (
+                      <>
+                        <ProjectSyncToggle
+                          sectionType={syncableType}
+                          synced={sectionSynced}
+                          projectTitle={displayTitle(parentProject) || parentProject.title}
+                          onToggle={(next) => toggleSectionSync(syncableType, next)}
+                        />
+                        <span className="w-px h-5 bg-[#181512]/10 mx-1 hidden sm:block" aria-hidden="true" />
+                      </>
+                    )}
+                    <SectionControls
+                      label={sectionLabel(s)}
+                      isFirst={i === 0}
+                      isLast={i === enabledSections.length - 1}
+                      isCustom={s.type === 'custom'}
+                      onMove={(dir) => setSections((l) => moveSection(l, s.id, dir))}
+                      onRemove={() => setSections((l) => removeSection(l, s.id))}
+                    />
+                  </>
+                }
+              >
+                {renderSectionBody(s)}
+              </EditorSection>
+            );
+          })}
 
           {/* ── 06 / 07. PUBLISHING & SEO (Admin Only) ─────────────── */}
           <EditorSection
@@ -1908,7 +2419,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                 <button
                   id="form-delete-inline-btn"
                   type="button"
-                  disabled={saving || deleting}
+                  disabled={saving || deleting || duplicating}
                   onClick={() => setShowDeleteModal(true)}
                   className="btn-danger btn-quiet"
                 >
@@ -1920,7 +2431,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                 <button
                   id="form-archive-btn"
                   type="button"
-                  disabled={saving || deleting || (isArchived && !hasChanges && isPersisted)}
+                  disabled={saving || deleting || duplicating || (isArchived && !hasChanges && isPersisted)}
                   onClick={() => handleSave('archived')}
                   className="btn-quiet"
                 >
@@ -1932,7 +2443,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                 <button
                   id="form-unpublish-btn"
                   type="button"
-                  disabled={saving || deleting || (isDraft && !hasChanges && isPersisted)}
+                  disabled={saving || deleting || duplicating || (isDraft && !hasChanges && isPersisted)}
                   onClick={() => handleSave('draft')}
                   className="btn-quiet"
                 >
@@ -1944,7 +2455,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                   <button
                     id="form-publish-btn"
                     type="button"
-                    disabled={saving || deleting}
+                    disabled={saving || deleting || duplicating}
                     onClick={() => handleSave('published')}
                     className="btn-quiet"
                   >
@@ -1953,7 +2464,22 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                   </button>
                 )}
 
-                {/* 4. Preview */}
+                {/* 4. Duplicate */}
+                {isPersisted && (
+                  <button
+                    id="form-duplicate-btn"
+                    type="button"
+                    disabled={saving || deleting || duplicating}
+                    onClick={handleDuplicateClick}
+                    className="btn-quiet"
+                    title="Create a draft copy of this property"
+                  >
+                    {duplicating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{duplicating ? 'Duplicating…' : 'Duplicate'}</span>
+                  </button>
+                )}
+
+                {/* 5. Preview */}
                 {form.id && form.slug && (
                   <a
                     href={`/property/${form.slug}`}
@@ -1967,11 +2493,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                   </a>
                 )}
 
-                {/* 5. Save Changes (rightmost) */}
+                {/* 6. Save Changes (rightmost) */}
                 <button
                   id="form-save-btn"
                   type="button"
-                  disabled={saving || deleting}
+                  disabled={saving || deleting || duplicating}
                   onClick={() => handleSave()}
                   className="btn-gold !py-2.5 !px-5"
                 >
@@ -2009,7 +2535,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <button
                 id="form-delete-btn"
                 type="button"
-                disabled={saving || deleting}
+                disabled={saving || deleting || duplicating}
                 onClick={() => setShowDeleteModal(true)}
                 className="btn-danger btn-quiet !py-2.5 !px-5 shrink-0 self-start sm:self-center"
               >
@@ -2020,6 +2546,67 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
           </EditorSection>
         </main>
       </div>
+
+      {/* Duplicate With Unsaved Changes Modal */}
+      {showDuplicateModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#181512]/45 backdrop-blur-md flex items-center justify-center p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="duplicate-modal-title"
+        >
+          <div className="panel panel-glass max-w-md w-full p-8 text-center space-y-6">
+            <div className="w-12 h-12 rounded-full bg-[#9A6B3B]/12 text-[#9A6B3B] flex items-center justify-center mx-auto">
+              <Copy className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 id="duplicate-modal-title" className="font-display text-2xl text-[#181512]">
+                Duplicate With Unsaved Changes?
+              </h3>
+              <p className="text-sm text-[#4A433B] mt-2 leading-relaxed">
+                You have unsaved edits on{' '}
+                <strong className="text-[#181512]">&ldquo;{displayTitle(effective) || form.title || 'this listing'}&rdquo;</strong>.
+                Choose whether to save them first or branch off a new draft copy without altering the original.
+              </p>
+              {form.kind === 'single' && parentProject && ownUnit && (
+                <p className="text-xs font-mono text-[#684724] bg-[#9A6B3B]/10 border border-[#9A6B3B]/25 rounded-xl p-3 mt-3">
+                  The copy stays linked to {displayTitle(parentProject)} and unlinks Unit {ownUnit.code} so you can assign a new unit.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <button
+                id="confirm-save-and-duplicate-btn"
+                type="button"
+                disabled={saving || duplicating}
+                onClick={() => void executeDuplicate('save-first')}
+                className="btn-gold !py-3 !px-5 w-full justify-center"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save Original &amp; Duplicate</span>
+              </button>
+              <button
+                id="confirm-duplicate-edits-btn"
+                type="button"
+                disabled={saving || duplicating}
+                onClick={() => void executeDuplicate('current')}
+                className="btn-quiet !py-3 !px-5 w-full justify-center"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Current Edits Only (Leave Original Unchanged)</span>
+              </button>
+              <button
+                type="button"
+                disabled={saving || duplicating}
+                onClick={() => setShowDuplicateModal(false)}
+                className="btn-ghost !py-2.5 w-full justify-center"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
@@ -2049,7 +2636,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               </p>
               {isPersisted && form.kind === 'project' && childListings.length > 0 && (
                 <p className="text-xs font-mono text-amber-900 bg-amber-500/12 border border-amber-600/30 rounded-xl p-3 mt-3">
-                  Note: {childListings.length} apartment page(s) are linked to this project and will become standalone if you delete it.
+                  Note: {childListings.length} apartment/flat page(s) are linked to this project and will become standalone if you delete it.
                 </p>
               )}
             </div>
@@ -2132,10 +2719,4 @@ const NavItem: React.FC<{
       </span>
     )}
   </button>
-);
-
-const InheritNote: React.FC<{ what: string; project: string }> = ({ what, project }) => (
-  <p className="text-[12px] text-[#6E6559]">
-    Leave empty to use the {what} from <strong>{project}</strong>.
-  </p>
 );

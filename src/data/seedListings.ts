@@ -1,4 +1,5 @@
 import { Listing, Unit } from '../types/listing';
+import { SEED_OWNER_BARAKAH, SEED_OWNER_DEMO } from './seedOwners';
 
 /* ------------------------------------------------------------------
    SEED LISTINGS
@@ -18,6 +19,7 @@ export const BARAKAH: Listing = {
   propertyId: 'JNP482915',
   slug: 'the-barakah-residence',
   kind: 'single',
+  ownerId: SEED_OWNER_BARAKAH.id,
   category: 'apartment',
   publish: 'published',
   construction: 'ready',
@@ -45,6 +47,7 @@ export const BARAKAH: Listing = {
     floor: 7,
     totalFloors: 10,
     facing: 'South-East',
+    facings: ['South-East'],
     handover: '2025-06',
   },
 
@@ -150,8 +153,8 @@ export const BARAKAH: Listing = {
     hours: 'Sat–Thu, 10:00 AM – 7:00 PM',
   },
   seo: {
-    title: 'The Barakah Residence · 3 Bed South-East Apartment, Bashundhara | Jonopod Properties',
-    description: 'A 1,850 sq ft, south-east facing 3-bed apartment on the 7th floor in Bashundhara R/A. Ready to move. Arrange a private visit with Jonopod Properties.',
+    title: 'The Barakah Residence · 3 Bed South-East Apartment/Flat, Bashundhara | Jonopod Properties',
+    description: 'A 1,850 sq ft, south-east facing 3-bed apartment/flat on the 7th floor in Bashundhara R/A. Ready to move. Arrange a private visit with Jonopod Properties.',
   },
   createdAt: NOW,
   updatedAt: NOW,
@@ -174,6 +177,7 @@ function demoUnits(): Unit[] {
         baths: side === 'A' ? 3 : 2,
         balconies: side === 'A' ? 3 : 2,
         facing: side === 'A' ? 'South' : 'East',
+        facings: [side === 'A' ? 'South' : 'East'],
         price: Math.round((size * (11800 + floor * 180)) / 10000) * 10000,
         status,
       });
@@ -188,6 +192,7 @@ export const DEMO_PROJECT: Listing = {
   propertyId: 'JNP617340',
   slug: 'nirob-heights-demo',
   kind: 'project',
+  ownerId: SEED_OWNER_DEMO.id,
   publish: 'draft',
   construction: 'ongoing',
   featured: false,
@@ -230,10 +235,11 @@ export const DEMO_PROJECT: Listing = {
 };
 
 /**
- * One apartment of the demo project with its own detail page. Size, rooms,
- * floor, facing, price and availability come from unit 7A of the project;
- * location, developer, contact and amenities are inherited because they
- * are left empty here.
+ * One apartment of the demo project with its own detail page.
+ * This single apartment is the source of truth for unit 7A's basic info
+ * (size, beds, baths, balconies, floor, facing, price) and syncs to the
+ * project. Building-level fields (location, developer, contact, amenities)
+ * are left empty here so they inherit from the project.
  */
 export const DEMO_UNIT_7A: Listing = {
   id: 'seed-demo-unit-7a',
@@ -247,10 +253,18 @@ export const DEMO_UNIT_7A: Listing = {
   featured: false,
   title: 'Nirob Heights · Unit 7A (Demo)',
   summary:
-    'নীরব হাইটসের ৭A ইউনিটের সাথে যুক্ত একটি ডেমো অ্যাপার্টমেন্ট পেজ। এর আয়তন, মূল্য ও প্রাপ্যতা প্রজেক্টের ইউনিট তালিকা থেকে আসে, তাই ইউনিট হালনাগাদ করলে এই পেজও স্বয়ংক্রিয়ভাবে হালনাগাদ হয়।',
+    'নীরব হাইটসের ৭A ইউনিটের সাথে যুক্ত একটি ডেমো অ্যাপার্টমেন্ট/ফ্ল্যাট পেজ। এর আয়তন, বেড, বাথ, বারান্দা, ফ্লোর, মুখ ও মূল্য এই একক ইউনিট পেজ থেকেই নির্ধারিত হয় এবং প্রজেক্টের ইউনিট তালিকায় স্বয়ংক্রিয়ভাবে সিঙ্ক হয়।',
   location: { area: '', city: '', address: '' },
-  price: { amount: 0, negotiable: false },
-  core: {},
+  price: { amount: 21550000, negotiable: false },
+  core: {
+    sizeSqft: 1650,
+    beds: 3,
+    baths: 3,
+    balconies: 3,
+    floor: 7,
+    facing: 'South',
+    facings: ['South'],
+  },
   facts: [],
   units: [],
   media: {
@@ -263,10 +277,10 @@ export const DEMO_UNIT_7A: Listing = {
   verification: [],
   sections: [
     { id: 'video', type: 'video', enabled: true },
-    { id: 'amenities', type: 'amenities', enabled: true },
-    { id: 'location', type: 'location', enabled: true },
-    { id: 'legal', type: 'legal', enabled: true },
-    { id: 'verification', type: 'verification', enabled: true },
+    { id: 'amenities', type: 'amenities', enabled: true, syncWithProject: true },
+    { id: 'location', type: 'location', enabled: true, syncWithProject: true },
+    { id: 'legal', type: 'legal', enabled: true, syncWithProject: true },
+    { id: 'verification', type: 'verification', enabled: true, syncWithProject: true },
   ],
   trust: { developer: '', milestones: [] },
   contact: { phone: '' },

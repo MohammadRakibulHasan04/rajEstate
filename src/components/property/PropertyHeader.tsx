@@ -2,10 +2,11 @@ import React from 'react';
 import { Bath, BedDouble, Building2, Fence, LandPlot, Layers, MapPin, Ruler } from 'lucide-react';
 import { CONSTRUCTION_LABELS, Listing, Unit, UnitStatus } from '../../types/listing';
 import { displayTitle, hasCustomName, isPriceAsTitle, SpecItem } from '../../lib/significance';
+import { bnLangAttr, hasBangla } from '../../lib/typography';
 
-export const UNIT_STATUS_LABEL: Record<UnitStatus, string> = { available: 'Available', booked: 'Booked', sold: 'Sold' };
+const UNIT_STATUS_LABEL: Record<UnitStatus, string> = { available: 'Available', booked: 'Booked', sold: 'Sold' };
 
-export const unitStatusClass = (s: UnitStatus) =>
+const unitStatusClass = (s: UnitStatus) =>
   s === 'available'
     ? 'border-emerald-700/35 bg-emerald-600/10 text-emerald-800'
     : s === 'booked'
@@ -54,15 +55,14 @@ export const PropertyHeader: React.FC<Props> = ({ listing, unit, specs }) => {
       </div>
 
       <h1
-        lang={isPriceAsTitle(listing) ? 'bn' : undefined}
-        className={`${
-          isPriceAsTitle(listing) ? 'font-nakkhatra font-normal' : 'font-display font-light'
-        } text-4xl sm:text-5xl leading-[1.25] text-[#181512]`}
+        lang={bnLangAttr(displayTitle(listing))}
+        className={`${isPriceAsTitle(listing) ? 'font-nakkhatra font-normal' : 'font-display font-light'
+          } text-4xl sm:text-5xl leading-[1.25] text-[#181512]`}
       >
         {displayTitle(listing)}
       </h1>
       {isPriceAsTitle(listing) && hasCustomName(listing) && (
-        <p className="mt-2 font-display text-xl sm:text-2xl text-[#5C3D1E]">{listing.title}</p>
+        <p lang={bnLangAttr(listing.title)} className="mt-2 font-display text-xl sm:text-2xl text-[#5C3D1E]">{listing.title}</p>
       )}
 
       {address.length > 0 && (
@@ -73,24 +73,47 @@ export const PropertyHeader: React.FC<Props> = ({ listing, unit, specs }) => {
       )}
 
       {specs.length > 0 && (
-        <dl className="mt-7 grid grid-cols-2 sm:grid-cols-4 rounded-2xl border border-[#181512]/10 divide-x divide-y sm:divide-y-0 divide-[#181512]/10 overflow-hidden bg-white shadow-[0_2px_8px_-2px_rgba(24,21,18,0.04)]">
+        <dl
+          className={`mt-7 grid ${
+            specs.length === 1
+              ? 'grid-cols-1'
+              : specs.length === 2
+                ? 'grid-cols-2'
+                : specs.length === 3
+                  ? 'grid-cols-2 sm:grid-cols-3'
+                  : 'grid-cols-2 sm:grid-cols-4'
+          } rounded-2xl border border-[#181512]/10 divide-x divide-y sm:divide-y-0 divide-[#181512]/10 overflow-hidden bg-white shadow-[0_2px_8px_-2px_rgba(24,21,18,0.04)]`}
+        >
           {specs.map((s) => {
             const Icon = SPEC_ICONS[s.key];
+            const isBnLabel = hasBangla(s.label);
             const match = s.value.match(/^(.+?)\s+(sq\s*ft|katha|storeys|units|ft²)$/i);
             return (
-              <div key={s.key} className="px-5 py-4">
-                <dt className="flex items-center gap-1.5 text-[10px] font-mono tracking-[0.22em] uppercase text-[#786F63]">
+              <div key={s.key} className="px-5 py-4 min-w-0">
+                <dt
+                  lang={bnLangAttr(s.label)}
+                  className={`flex items-center gap-1.5 ${
+                    isBnLabel
+                      ? 'font-bn text-[13px] font-medium tracking-normal normal-case text-[#6E6559]'
+                      : 'text-[10px] font-mono tracking-[0.22em] uppercase text-[#786F63]'
+                  }`}
+                >
                   {Icon && <Icon className="w-3.5 h-3.5 text-[#9A6B3B] shrink-0" />}
                   <span className="truncate">{s.label}</span>
                 </dt>
-                <dd className="mt-1.5 font-stat text-xl sm:text-2xl font-semibold text-[#181512] tracking-tight flex items-baseline gap-1.5">
+                <dd className="mt-1.5 font-stat text-xl sm:text-2xl font-semibold text-[#181512] tracking-tight flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   {match ? (
                     <>
                       <span>{match[1]}</span>
-                      <span className="text-xs sm:text-sm font-normal text-[#786F63]">{match[2]}</span>
+                      <span className="text-xs sm:text-sm font-normal text-[#786F63] whitespace-nowrap">{match[2]}</span>
                     </>
                   ) : (
                     <span>{s.value}</span>
+                  )}
+                  {s.sub && (
+                    <span className="text-xs sm:text-[13px] font-mono font-medium text-[#786F63] whitespace-nowrap">
+                      ({s.sub})
+                    </span>
                   )}
                 </dd>
               </div>

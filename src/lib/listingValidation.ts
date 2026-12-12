@@ -6,9 +6,10 @@
 import { Listing } from '../types/listing';
 import { isValidEmail, isValidPhone } from './contact';
 import { isImageUrl, isSafeHttpUrl, videoEmbedUrl } from './media';
-import { resolveSections } from './sections';
+import { isSectionSyncedWithProject, resolveSections } from './sections';
 import { effectivePrice } from './significance';
 import { isValidPropertyId } from './propertyId';
+import { formatFacings, MAX_FACING_STRING_LENGTH, MAX_FACINGS, resolveFacings } from './facing';
 
 export type ValidationIntent = 'draft' | 'publish';
 
@@ -44,6 +45,12 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   if (form.propertyId?.trim() && !isValidPropertyId(form.propertyId)) {
     add('basics', 'Property ID must be 3 letters followed by a number between 100000 and 900000 (e.g. JNP482915).');
   }
+  if (form.ownerId && form.ownerId.trim().length > 128) {
+    add('owner', 'Linked owner ID is invalid.');
+  }
+  if (form.summary.trim().length > 5000) {
+    add('overview-description', 'Description must be 5,000 characters or fewer.');
+  }
 
   /* Numbers */
   if (form.price.amount < 0) add('header-title', 'Price cannot be negative.');
@@ -51,10 +58,36 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   if (form.price.maxAmount && form.price.amount > 0 && form.price.maxAmount < form.price.amount) {
     add('header-title', 'Max price must be greater than or equal to the minimum price.');
   }
+  if (form.kind === 'single') {
+    if (form.core.sizeSqft !== undefined && form.core.sizeSqft < 0) add('specs', 'Area (sq ft) cannot be negative.');
+    if (form.core.beds !== undefined && form.core.beds < 0) add('specs', 'Bedrooms cannot be negative.');
+    if (form.core.baths !== undefined && form.core.baths < 0) add('specs', 'Bathrooms cannot be negative.');
+    if (form.core.balconies !== undefined && form.core.balconies < 0) add('specs', 'Balconies cannot be negative.');
+    if (form.core.floor !== undefined && form.core.floor < 0) add('overview-details', 'Floor cannot be negative.');
+    if (form.core.totalFloors !== undefined && form.core.totalFloors < 0) add('overview-details', 'Total floors cannot be negative.');
+    if (form.core.parking !== undefined && form.core.parking < 0) add('overview-details', 'Car parking cannot be negative.');
+    if (form.core.landKatha !== undefined && form.core.landKatha < 0) add('specs', 'Land area cannot be negative.');
+  }
+  if (form.core.floorSummary && form.core.floorSummary.trim().length > 40) {
+    add('specs', 'Floor configuration must be 40 characters or fewer.');
+  }
+  const rawCoreFacingsCount = Array.isArray(form.core.facings) ? form.core.facings.length : resolveFacings(form.core).length;
+  const rawCoreFacingLen = formatFacings(resolveFacings(form.core)).length;
+  if (rawCoreFacingsCount > MAX_FACINGS || rawCoreFacingLen > MAX_FACING_STRING_LENGTH || (form.core.facing?.length ?? 0) > MAX_FACING_STRING_LENGTH) {
+    add('overview-details', `Select at most ${MAX_FACINGS} facings.`);
+  }
   if (form.kind === 'project') {
     const codes = form.units.map((u) => u.code.trim().toLowerCase()).filter(Boolean);
     if (new Set(codes).size !== codes.length) add('units', 'Unit codes must be unique.');
     if (form.units.some((u) => !u.code.trim())) add('units', 'Every unit needs a code (e.g. 7A).');
+    if (
+      form.units.some((u) => {
+        const count = Array.isArray(u.facings) ? u.facings.length : resolveFacings(u).length;
+        return count > MAX_FACINGS || (u.facing?.length ?? 0) > MAX_FACING_STRING_LENGTH;
+      })
+    ) {
+      add('units', `Each unit may have at most ${MAX_FACINGS} facings.`);
+    }
   }
 
   /* Contact formats */
@@ -68,7 +101,7 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   if ((form.media.overviewVisuals ?? []).some((v) => v.url.trim() && !isImageUrl(v.url))) {
     add('overview-visuals', 'Every overview visual image must be a valid https:// link or a /path on this site.');
   }
-  if (form.location.mapEmbedUrl?.trim() && !isSafeHttpUrl(form.location.mapEmbedUrl)) {
+  if (!isSectionSyncedWithProject(form, 'location') && form.location.mapEmbedUrl?.trim() && !isSafeHttpUrl(form.location.mapEmbedUrl)) {
     add('section-location', 'Map embed must be a valid https:// link.');
   }
   if (form.media.videoUrl?.trim() && !videoEmbedUrl(form.media.videoUrl) && !isSafeHttpUrl(form.media.videoUrl)) {

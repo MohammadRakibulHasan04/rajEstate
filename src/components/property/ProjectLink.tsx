@@ -4,6 +4,7 @@ import { Listing, Unit, CONSTRUCTION_LABELS } from '../../types/listing';
 import { Link } from '../../lib/router';
 import { formatBdt } from '../../lib/format';
 import { priceLabel, unitStats } from '../../lib/significance';
+import { bnLangAttr } from '../../lib/typography';
 import { PageSection } from './PageSection';
 
 const STATUS_LABEL: Record<Unit['status'], string> = { available: 'Available', booked: 'Booked', sold: 'Sold' };
@@ -50,7 +51,7 @@ export const ProjectLink: React.FC<Props> = ({ project, unit, unitPages, current
           <div className="mono-label">
             {CONSTRUCTION_LABELS[project.construction]} · {project.location.area}
           </div>
-          <div className="mt-2 font-display text-2xl text-[#181512] group-hover:text-[#7C5329] transition-colors">{project.title}</div>
+          <div lang={bnLangAttr(project.title)} className="mt-2 font-display text-2xl text-[#181512] group-hover:text-[#7C5329] transition-colors">{project.title}</div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[#4A433B]">
             {project.core.totalFloors ? <span>{project.core.totalFloors} storeys</span> : null}
             {stats.total > 0 && (
@@ -58,7 +59,7 @@ export const ProjectLink: React.FC<Props> = ({ project, unit, unitPages, current
                 {stats.available} of {stats.total} units available
               </span>
             )}
-            <span lang="bn" className="font-nakkhatra text-base text-[#684724] font-normal">{priceLabel(project)}</span>
+            <span lang={bnLangAttr(priceLabel(project))} className="font-nakkhatra text-base text-[#684724] font-normal">{priceLabel(project)}</span>
           </div>
           <span className="mt-4 inline-flex items-center gap-1.5 text-sm text-[#9A6B3B]">
             View Project <ArrowUpRight className="w-4 h-4" />
@@ -68,7 +69,7 @@ export const ProjectLink: React.FC<Props> = ({ project, unit, unitPages, current
 
       {siblings.length > 0 && (
         <div className="mt-6">
-          <div className="mono-label mb-3">Other Units in This Building</div>
+          <h3 className="mono-label mb-3">Other Units in This Building</h3>
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
             {siblings.map((u) => {
               const page = unitPages[u.id];

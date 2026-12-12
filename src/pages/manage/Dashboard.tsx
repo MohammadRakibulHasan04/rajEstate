@@ -22,6 +22,11 @@ import {
   Mail,
   Calendar,
   AlertTriangle,
+  BadgeCheck,
+  MapPin,
+  UserRound,
+  Users,
+  Loader2,
 } from 'lucide-react';
 import {
   useAllListings,
@@ -33,43 +38,58 @@ import {
   setInquiryStatus,
   deleteInquiry,
 } from '../../lib/listings';
+import { deleteOwner, useOwners } from '../../lib/owners';
 import { validateListing } from '../../lib/listingValidation';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../../lib/significance';
 import { displayPropertyId, isValidPropertyId } from '../../lib/propertyId';
+import { mailHref, telHref } from '../../lib/contact';
 import { scoreListing } from '../../lib/completeness';
-import { linkedUnit, withParent } from '../../lib/hierarchy';
+import { linkedUnit, resolveOwnerListings, withLinkedUnits, withParent } from '../../lib/hierarchy';
+import { formatDuplicateSuccessMessage } from '../../lib/listingCopy';
 import { useAuth } from '../../context/AuthContext';
 import { Link, navigate } from '../../lib/router';
-import { Listing, PublishState } from '../../types/listing';
+import { CATEGORY_LABELS, Listing, PublishState } from '../../types/listing';
+import { Owner, OWNER_TYPE_LABELS } from '../../types/owner';
 import { TourInquiry } from '../../types/property';
-import { useToasts, errorText } from '../../components/manage/fields';
+import { OwnerAvatar } from '../../components/owner/OwnerAvatar';
+import { useToasts, errorText } from '../../components/manage/feedback';
 import logoImg from '../../assets/logo.webp';
 
 export const ManageDashboard: React.FC = () => {
   const { user, logOut } = useAuth();
   const { listings, loading, error } = useAllListings(true);
+  const { owners, ownersById, loading: ownersLoading, error: ownersError } = useOwners(true);
   const { items: inquiries, loading: inqLoading } = useInquiries(true);
-  const { push: toast, view: toastView } = useToasts();
+  const { push: toast, dismiss: dismissToast, view: toastView } = useToasts();
 
-  const [activeTab, setActiveTab] = useState<'listings' | 'inquiries'>('listings');
+  const [activeTab, setActiveTab] = useState<'listings' | 'owners' | 'inquiries'>(() => {
+    const q = new URLSearchParams(window.location.search).get('tab');
+    if (q === 'owners' || q === 'inquiries') return q;
+    return 'listings';
+  });
   const [search, setSearch] = useState('');
+  const [ownerSearch, setOwnerSearch] = useState('');
+  const [ownerTypeFilter, setOwnerTypeFilter] = useState<'all' | 'company' | 'individual'>('all');
   const [filterState, setFilterState] = useState<'all' | 'published' | 'draft' | 'archived'>('all');
   const [filterKind, setFilterKind] = useState<'all' | 'single' | 'project'>('all');
   const [deleteModalListing, setDeleteModalListing] = useState<Listing | null>(null);
+  const [deleteModalOwner, setDeleteModalOwner] = useState<Owner | null>(null);
   const [deleteModalInquiry, setDeleteModalInquiry] = useState<TourInquiry | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
 
   // Statistics calculation
   const publishedCount = listings.filter((l) => l.publish === 'published').length;
   const draftCount = listings.filter((l) => l.publish === 'draft').length;
   const archivedCount = listings.filter((l) => l.publish === 'archived').length;
   const projectCount = listings.filter((l) => l.kind === 'project').length;
+  const companyOwnersCount = owners.filter((o) => o.type === 'company').length;
+  const individualOwnersCount = owners.filter((o) => o.type === 'individual').length;
   const availableUnits = listings.reduce((acc, l) => {
     return acc + (l.units || []).filter((u) => u.status === 'available').length;
   }, 0);
   const pendingInquiries = inquiries.filter((i) => i.status === 'pending').length;
 
-  const byId = useMemo(() => new Map(listings.map((l) => [l.id, l])), [listings]);
   const childrenByProject = useMemo(() => {
     const map = new Map<string, Listing[]>();
     for (const l of listings) {
@@ -80,9 +100,17 @@ export const ManageDashboard: React.FC = () => {
     return map;
   }, [listings]);
 
+  const byId = useMemo(() => {
+    const map = new Map<string, Listing>();
+    for (const l of listings) {
+      map.set(l.id, l.kind === 'project' ? withLinkedUnits(l, childrenByProject.get(l.id) ?? []) : l);
+    }
+    return map;
+  }, [listings, childrenByProject]);
+
   // Filter listings
   const filteredListings = listings.filter((l) => {
-    const eff = l.parent ? withParent(l, byId.get(l.parent.id)) : l;
+    const eff = l.kind === 'project' ? (byId.get(l.id) ?? l) : l.parent ? withParent(l, byId.get(l.parent.id)) : l;
     if (filterState !== 'all' && l.publish !== filterState) return false;
     if (filterKind !== 'all' && l.kind !== filterKind) return false;
     if (search.trim()) {
@@ -90,11 +118,40 @@ export const ManageDashboard: React.FC = () => {
       const matchTitle = eff.title.toLowerCase().includes(q) || displayTitle(eff).toLowerCase().includes(q);
       const matchArea = eff.location.area.toLowerCase().includes(q) || eff.location.address.toLowerCase().includes(q);
       const matchDev = eff.trust.developer.toLowerCase().includes(q);
+      const ownerObj = eff.ownerId ? ownersById.get(eff.ownerId) : undefined;
+      const matchOwner = ownerObj ? ownerObj.name.toLowerCase().includes(q) : false;
       const matchPropertyId = displayPropertyId(l).toLowerCase().includes(q);
-      if (!matchTitle && !matchArea && !matchDev && !matchPropertyId) return false;
+      const matchCategory = (CATEGORY_LABELS[eff.category] || eff.category).toLowerCase().includes(q);
+      if (!matchTitle && !matchArea && !matchDev && !matchOwner && !matchPropertyId && !matchCategory) return false;
     }
     return true;
   });
+
+  const ownerListingStats = useMemo(() => {
+    const map = new Map<string, { total: number; live: number; direct: number }>();
+    for (const o of owners) {
+      const resolved = resolveOwnerListings(listings, o.id);
+      const live = resolved.filter((l) => l.publish === 'published').length;
+      const direct = listings.filter((l) => l.ownerId === o.id).length;
+      map.set(o.id, { total: resolved.length, live, direct });
+    }
+    return map;
+  }, [owners, listings]);
+
+  const filteredOwners = useMemo(() => {
+    return owners.filter((o) => {
+      if (ownerTypeFilter !== 'all' && o.type !== ownerTypeFilter) return false;
+      if (ownerSearch.trim()) {
+        const q = ownerSearch.toLowerCase();
+        const hay = [o.name, o.tagline, o.roleLabel, o.location, o.phone, o.email, o.registrationNo]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [owners, ownerTypeFilter, ownerSearch]);
 
   // Group child apartment pages directly under their project when both are in filteredListings
   const orderedRows = useMemo(() => {
@@ -112,13 +169,24 @@ export const ManageDashboard: React.FC = () => {
   }, [filteredListings]);
 
   const handleDuplicate = async (listing: Listing) => {
+    if (duplicatingId) return;
+    setDuplicatingId(listing.id);
+    const parent = listing.parent?.id ? byId.get(listing.parent.id) ?? null : null;
+    const projectChildren = listing.kind === 'project' ? childrenByProject.get(listing.id) : undefined;
+    const infoId = toast('Duplicating property listing…', 'info', 10000);
     try {
-      toast('Duplicating residence blueprint...', 'info');
-      const newId = await duplicateListing(listing, user?.uid || 'admin');
-      toast('Duplicate created as draft', 'ok');
-      navigate(`/manage/edit/${newId}`);
+      const result = await duplicateListing(listing, user?.uid || 'admin', {
+        parentProject: parent,
+        projectChildren,
+      });
+      dismissToast(infoId);
+      toast(formatDuplicateSuccessMessage(result), 'ok', 5500);
+      navigate(`/manage/edit/${result.id}`);
     } catch (err) {
+      dismissToast(infoId);
       toast(errorText(err), 'error');
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -126,7 +194,7 @@ export const ManageDashboard: React.FC = () => {
     const nextState: PublishState = listing.publish === 'published' ? 'draft' : 'published';
     if (nextState === 'published') {
       const parent = listing.parent?.id ? byId.get(listing.parent.id) ?? null : null;
-      const eff = withParent(listing, parent);
+      const eff = listing.kind === 'project' ? (byId.get(listing.id) ?? listing) : withParent(listing, parent);
       const issues = validateListing(listing, eff, 'publish');
       if (issues.length > 0) {
         toast(`Cannot publish "${listing.title}": ${issues[0].message}`, 'error');
@@ -167,6 +235,17 @@ export const ManageDashboard: React.FC = () => {
       await deleteListing(deleteModalListing.id);
       toast(`Deleted "${deleteModalListing.title}"`, 'ok');
       setDeleteModalListing(null);
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+
+  const confirmDeleteOwner = async () => {
+    if (!deleteModalOwner) return;
+    try {
+      await deleteOwner(deleteModalOwner.id);
+      toast(`Deleted owner "${deleteModalOwner.name}"`, 'ok');
+      setDeleteModalOwner(null);
     } catch (err) {
       toast(errorText(err), 'error');
     }
@@ -259,9 +338,17 @@ export const ManageDashboard: React.FC = () => {
             )}
 
             <Link
+              to="/manage/owners/new"
+              id="new-owner-btn"
+              className={activeTab === 'owners' ? 'btn-gold !py-3 !px-6' : 'btn-quiet !py-3 !px-5'}
+            >
+              <Plus className="w-4 h-4" /> New Owner
+            </Link>
+
+            <Link
               to="/manage/new"
               id="new-listing-btn"
-              className="btn-gold !py-3 !px-6"
+              className={activeTab === 'owners' ? 'btn-quiet !py-3 !px-5' : 'btn-gold !py-3 !px-6'}
             >
               <Plus className="w-4 h-4" /> New Residence
             </Link>
@@ -269,7 +356,7 @@ export const ManageDashboard: React.FC = () => {
         </div>
 
         {/* Statistical Metrics Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="panel p-6">
             <span className="mono-label block text-[#786F63] mb-2">Live Residences</span>
             <div className="font-display font-light text-4xl text-[#181512]">{publishedCount}</div>
@@ -295,6 +382,14 @@ export const ManageDashboard: React.FC = () => {
           </div>
 
           <div className="panel p-6">
+            <span className="mono-label block text-[#786F63] mb-2">Owners &amp; Developers</span>
+            <div className="font-display font-light text-4xl text-[#684724]">{owners.length}</div>
+            <span className="text-[11px] font-mono text-[#5C5346] mt-2 block">
+              {companyOwnersCount} companies · {individualOwnersCount} individuals
+            </span>
+          </div>
+
+          <div className="panel p-6 col-span-2 lg:col-span-1">
             <span className="mono-label block text-[#786F63] mb-2">Client Inquiries</span>
             <div className="font-display font-light text-4xl text-sky-700">{inquiries.length}</div>
             <span className="text-[11px] font-mono text-amber-700 mt-2 block">
@@ -304,10 +399,10 @@ export const ManageDashboard: React.FC = () => {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-[#181512]/[0.08] gap-8">
+        <div className="flex border-b border-[#181512]/[0.08] gap-8 overflow-x-auto">
           <button
             onClick={() => setActiveTab('listings')}
-            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer ${activeTab === 'listings'
+            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'listings'
                 ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
                 : 'text-[#6E6559] hover:text-[#181512]'
               }`}
@@ -315,8 +410,17 @@ export const ManageDashboard: React.FC = () => {
             All Residences ({listings.length})
           </button>
           <button
+            onClick={() => setActiveTab('owners')}
+            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'owners'
+                ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
+                : 'text-[#6E6559] hover:text-[#181512]'
+              }`}
+          >
+            Owners ({owners.length})
+          </button>
+          <button
             onClick={() => setActiveTab('inquiries')}
-            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer flex items-center gap-2 ${activeTab === 'inquiries'
+            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'inquiries'
                 ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
                 : 'text-[#6E6559] hover:text-[#181512]'
               }`}
@@ -339,7 +443,7 @@ export const ManageDashboard: React.FC = () => {
                 <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#786F63]" />
                 <input
                   className="lux-input !pl-10 !py-2.5 !text-xs"
-                  placeholder="Search by title, location, developer..."
+                  placeholder="Search by title, location, owner, developer..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -407,9 +511,11 @@ export const ManageDashboard: React.FC = () => {
               <div className="space-y-4">
                 {orderedRows.map(({ listing, nested }) => {
                   const parent = listing.parent?.id ? byId.get(listing.parent.id) : undefined;
-                  const effective = parent ? withParent(listing, parent) : listing;
+                  const effective =
+                    listing.kind === 'project' ? (byId.get(listing.id) ?? listing) : parent ? withParent(listing, parent) : listing;
                   const unit = parent ? linkedUnit(listing, parent) : undefined;
                   const projectChildren = listing.kind === 'project' ? childrenByProject.get(listing.id) ?? [] : [];
+                  const linkedOwner = effective.ownerId ? ownersById.get(effective.ownerId) : undefined;
                   const { score } = scoreListing(effective);
                   return (
                     <div
@@ -471,6 +577,16 @@ export const ManageDashboard: React.FC = () => {
                                 </span>
                               </Link>
                             )}
+                            {linkedOwner && (
+                              <Link
+                                to={`/manage/owners/edit/${linkedOwner.id}`}
+                                className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border border-[#181512]/12 bg-[#FAF7F2] text-[10.5px] font-medium text-[#3D362E] hover:border-[#9A6B3B] hover:text-[#855B30] transition-colors"
+                                title={`Linked ${OWNER_TYPE_LABELS[linkedOwner.type]}`}
+                              >
+                                <OwnerAvatar owner={linkedOwner} size="xs" />
+                                <span className="truncate max-w-[160px]">{linkedOwner.name}</span>
+                              </Link>
+                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#5C5346] mt-2">
@@ -505,7 +621,7 @@ export const ManageDashboard: React.FC = () => {
                                   to={`/manage/new?parent=${listing.id}`}
                                   className="text-[#9A6B3B] hover:text-[#684724] underline underline-offset-4"
                                 >
-                                  + Add Apartment Page
+                                  + Add Apartment/Flat Page
                                 </Link>
                               </>
                             )}
@@ -567,11 +683,18 @@ export const ManageDashboard: React.FC = () => {
 
                           <button
                             type="button"
+                            disabled={duplicatingId !== null}
+                            aria-busy={duplicatingId === listing.id}
+                            aria-label={`Duplicate ${displayTitle(effective)}`}
                             onClick={() => handleDuplicate(listing)}
-                            className="p-2.5 rounded-lg border border-[#181512]/12 bg-[#ffffff] hover:border-[#9A6B3B] text-[#4A433B] hover:text-[#181512] transition-colors cursor-pointer"
-                            title="Duplicate Blueprint"
+                            className="p-2.5 rounded-lg border border-[#181512]/12 bg-[#ffffff] hover:border-[#9A6B3B] text-[#4A433B] hover:text-[#181512] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                            title={duplicatingId === listing.id ? 'Duplicating listing…' : 'Duplicate Listing'}
                           >
-                            <Copy className="w-4 h-4" />
+                            {duplicatingId === listing.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin text-[#9A6B3B]" />
+                            ) : (
+                              <Copy className="w-4 h-4" />
+                            )}
                           </button>
 
                           <button
@@ -601,7 +724,171 @@ export const ManageDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: INQUIRIES INBOX */}
+        {/* TAB 2: OWNERS */}
+        {activeTab === 'owners' && (
+          <div className="space-y-6">
+            {ownersError && /permission|insufficient/i.test(ownersError) && (
+              <div role="alert" className="rounded-2xl border border-amber-600/40 bg-amber-50 p-5 text-sm text-amber-950 space-y-1.5">
+                <div className="flex items-center gap-2 font-semibold text-amber-900">
+                  <AlertTriangle className="w-4 h-4 shrink-0" /> Publish Updated Firestore Rules to Enable Owners
+                </div>
+                <p className="text-xs leading-relaxed text-amber-900/90">
+                  Showing fallback seed data because Firestore denied access to <code>/owners</code>. Copy the updated <code>firestore.rules</code> into Firebase Console (<strong>Firestore Database → Rules → Publish</strong>) to create, edit, and sync owners.
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#786F63]" />
+                <input
+                  className="lux-input !pl-10 !py-2.5 !text-xs"
+                  placeholder="Search owners by name, location, phone, registration..."
+                  value={ownerSearch}
+                  onChange={(e) => setOwnerSearch(e.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex rounded-xl border border-[#181512]/10 bg-[#EFEAE1] p-1">
+                  {(['all', 'company', 'individual'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setOwnerTypeFilter(t)}
+                      className={`px-3 py-1 text-[11px] font-mono uppercase tracking-wider rounded-lg transition-colors cursor-pointer ${
+                        ownerTypeFilter === t
+                          ? 'bg-[#9A6B3B] text-white font-semibold shadow-xs'
+                          : 'text-[#5C5346] hover:text-[#181512]'
+                      }`}
+                    >
+                      {t === 'all' ? 'All' : t === 'company' ? 'Companies' : 'Individuals'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {ownersLoading && owners.length === 0 ? (
+              <div className="space-y-4">
+                {[1, 2].map((i) => (
+                  <div key={i} className="panel p-6 skeleton h-24" />
+                ))}
+              </div>
+            ) : filteredOwners.length === 0 ? (
+              <div className="panel p-16 text-center space-y-4">
+                <Users className="w-10 h-10 text-[#9A6B3B] mx-auto" />
+                <h3 className="font-display text-2xl text-[#181512]">No owners found</h3>
+                <p className="text-sm text-[#6E6559] max-w-sm mx-auto">
+                  Add an individual homeowner or real estate company profile to link properties and showcase their portfolio.
+                </p>
+                <Link to="/manage/owners/new" className="btn-gold !py-2.5 !px-6 mt-2">
+                  <Plus className="w-4 h-4" /> Create Owner
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredOwners.map((owner) => {
+                  const stats = ownerListingStats.get(owner.id) ?? { total: 0, live: 0, direct: 0 };
+                  const isCompany = owner.type === 'company';
+                  return (
+                    <div
+                      key={owner.id}
+                      className="panel p-5 md:p-6 transition-all duration-300 hover:border-[#9A6B3B]/45 flex flex-col md:flex-row md:items-center justify-between gap-5"
+                    >
+                      <div className="flex items-start gap-4 min-w-0">
+                        <OwnerAvatar owner={owner} size="md" className="shrink-0" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <h3 className="font-display text-2xl text-[#181512] truncate">{owner.name}</h3>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-mono uppercase tracking-wider border ${
+                                isCompany
+                                  ? 'border-[#9A6B3B]/35 bg-[#9A6B3B]/10 text-[#684724]'
+                                  : 'border-sky-700/30 bg-sky-600/10 text-sky-900'
+                              }`}
+                            >
+                              {isCompany ? <Building2 className="w-3 h-3" /> : <UserRound className="w-3 h-3" />}
+                              <span>{OWNER_TYPE_LABELS[owner.type]}</span>
+                            </span>
+                            {owner.verified && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-emerald-700/30 bg-emerald-600/10 text-[9.5px] font-mono uppercase tracking-wider text-emerald-800">
+                                <BadgeCheck className="w-3 h-3" /> Verified
+                              </span>
+                            )}
+                            {owner.id.startsWith('seed-') && (
+                              <span className="px-2 py-0.5 rounded-full border border-amber-700/30 bg-amber-500/10 text-[9.5px] font-mono uppercase tracking-wider text-amber-800">
+                                Seed
+                              </span>
+                            )}
+                          </div>
+
+                          {owner.tagline && (
+                            <p className="text-xs text-[#5C5346] mt-1 truncate max-w-xl">{owner.tagline}</p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs font-mono text-[#6E6559] mt-2">
+                            {owner.location && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-[#9A6B3B]" />
+                                {owner.location}
+                              </span>
+                            )}
+                            {owner.phone && (
+                              <>
+                                {owner.location && <span>·</span>}
+                                <span>{owner.phone}</span>
+                              </>
+                            )}
+                            <span>·</span>
+                            <span className="text-[#181512] font-medium">
+                              {stats.total} {stats.total === 1 ? 'Property' : 'Properties'} ({stats.live} Live)
+                            </span>
+                            <Link
+                              to={`/manage/new?owner=${owner.id}`}
+                              className="text-[#9A6B3B] hover:text-[#684724] underline underline-offset-4"
+                            >
+                              + Add Property
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 border-t md:border-t-0 pt-4 md:pt-0 border-[#181512]/[0.08] shrink-0">
+                        <Link
+                          to={`/manage/owners/edit/${owner.id}`}
+                          className="p-2.5 rounded-lg border border-[#181512]/12 bg-[#ffffff] hover:border-[#9A6B3B] text-[#4A433B] hover:text-[#181512] transition-colors"
+                          title="Edit Owner"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Link>
+                        <a
+                          href={`/owner/${owner.slug}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-2.5 rounded-lg border border-[#181512]/12 bg-[#ffffff] hover:border-[#9A6B3B] text-[#4A433B] hover:text-[#181512] transition-colors"
+                          title="View Public Owner Page"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteModalOwner(owner)}
+                          className="p-2.5 rounded-lg border border-[#181512]/12 bg-[#ffffff] hover:border-red-500/50 text-[#6E6559] hover:text-red-600 transition-colors cursor-pointer"
+                          title="Delete Owner"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: INQUIRIES INBOX */}
         {activeTab === 'inquiries' && (
           <div className="space-y-6">
             {inqLoading ? (
@@ -715,13 +1002,13 @@ export const ManageDashboard: React.FC = () => {
 
                       <div className="flex flex-wrap items-center gap-6 text-xs font-mono text-[#5C5346] pt-2 border-t border-[#181512]/[0.07]">
                         {inq.phone && (
-                          <a href={`tel:${inq.phone}`} className="flex items-center gap-2 text-[#3D362E] hover:text-[#9A6B3B]">
+                          <a href={telHref(inq.phone)} className="flex items-center gap-2 text-[#3D362E] hover:text-[#9A6B3B]">
                             <Phone className="w-3.5 h-3.5 text-[#9A6B3B]" />
                             <span>{inq.phone}</span>
                           </a>
                         )}
                         {inq.email && (
-                          <a href={`mailto:${inq.email}`} className="flex items-center gap-2 text-[#3D362E] hover:text-[#9A6B3B]">
+                          <a href={mailHref(inq.email)} className="flex items-center gap-2 text-[#3D362E] hover:text-[#9A6B3B]">
                             <Mail className="w-3.5 h-3.5 text-[#9A6B3B]" />
                             <span>{inq.email}</span>
                           </a>
@@ -759,7 +1046,7 @@ export const ManageDashboard: React.FC = () => {
               </p>
               {deleteModalListing.kind === 'project' && (childrenByProject.get(deleteModalListing.id)?.length ?? 0) > 0 && (
                 <p className="text-xs font-mono text-amber-900 bg-amber-500/12 border border-amber-600/30 rounded-xl p-3 mt-3">
-                  Note: {childrenByProject.get(deleteModalListing.id)!.length} apartment page(s) are linked to this project and will become standalone if you delete it.
+                  Note: {childrenByProject.get(deleteModalListing.id)!.length} apartment/flat page(s) are linked to this project and will become standalone if you delete it.
                 </p>
               )}
             </div>
@@ -774,6 +1061,45 @@ export const ManageDashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={confirmDelete}
+                className="btn-danger btn-quiet !py-3 !px-6"
+              >
+                Delete permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Owner Confirmation Modal */}
+      {deleteModalOwner && (
+        <div className="fixed inset-0 z-50 bg-[#181512]/45 backdrop-blur-md flex items-center justify-center p-6">
+          <div className="panel panel-glass max-w-md w-full p-8 text-center space-y-6">
+            <div className="w-12 h-12 rounded-full bg-red-500/12 text-red-600 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-display text-2xl text-[#181512]">Delete Owner Profile?</h3>
+              <p className="text-sm text-[#4A433B] mt-2">
+                Are you sure you wish to permanently delete{' '}
+                <strong className="text-[#181512]">&ldquo;{deleteModalOwner.name}&rdquo;</strong>? This action cannot be undone.
+              </p>
+              {(ownerListingStats.get(deleteModalOwner.id)?.direct ?? 0) > 0 && (
+                <p className="text-xs font-mono text-amber-900 bg-amber-500/12 border border-amber-600/30 rounded-xl p-3 mt-3">
+                  Note: {ownerListingStats.get(deleteModalOwner.id)!.direct} linked property listing(s) will be cleanly unlinked (not deleted).
+                </p>
+              )}
+            </div>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setDeleteModalOwner(null)}
+                className="btn-ghost"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteOwner}
                 className="btn-danger btn-quiet !py-3 !px-6"
               >
                 Delete permanently

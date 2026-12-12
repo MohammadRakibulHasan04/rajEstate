@@ -3,15 +3,28 @@
 ------------------------------------------------------------------- */
 import { useEffect, useState } from 'react';
 import { handleFirestoreError, lazySubscribe, loadFirebase, OperationType } from './firebase';
-import { Fact, Listing, MediaImage, OverviewVisual, PublishState, Unit, VerificationEvent } from '../types/listing';
+import { CoreSpecs, Fact, Listing, MediaImage, OverviewVisual, PublishState, Unit, VerificationEvent } from '../types/listing';
 import { normalizeAmenities } from './amenities';
+import { formatFacings, parseFacings, resolveFacings } from './facing';
 import { SEED_LISTINGS } from '../data/seedListings';
 import { TourInquiry } from '../types/property';
-import { draftFromUnit } from './hierarchy';
+import {
+  applyProjectFloorSpecs,
+  draftFromUnit,
+  findUnitIndex,
+  hydrateLegacyFromUnit,
+  linkedUnit,
+  syncUnitFromListing,
+  unitSyncedFieldsEqual,
+  withLinkedUnits,
+  withParent,
+} from './hierarchy';
 import { normalizeContact } from './contact';
-import { normalizeSections } from './sections';
+import { clearAllSectionSync, normalizeSections } from './sections';
 import { customFacts, fallbackListingName } from './significance';
 import { fallbackPropertyId, generatePropertyId, isValidPropertyId, normalizePropertyId } from './propertyId';
+import { ensureOwnerPersisted, onOwnerDeleted, seedOwners } from './owners';
+import { prepareDuplicateListing, resolveUniqueCopySlug, withSlugSuffix } from './listingCopy';
 
 const COL = 'listings';
 
@@ -20,25 +33,48 @@ function clean<T>(v: T): T {
   return JSON.parse(JSON.stringify(v));
 }
 
+function normalizeCore(raw: unknown): CoreSpecs {
+  if (!raw || typeof raw !== 'object') return {};
+  const c = raw as CoreSpecs;
+  const { facing: _dropFacing, facings: _dropFacings, handover: rawHandover, floorSummary: rawFloorSummary, ...rest } = c;
+  const facings = resolveFacings(c);
+  const handover = typeof rawHandover === 'string' && rawHandover.trim() ? rawHandover.trim() : undefined;
+  const floorSummary = typeof rawFloorSummary === 'string' && rawFloorSummary.trim() ? rawFloorSummary.trim() : undefined;
+  return {
+    ...rest,
+    ...(floorSummary ? { floorSummary } : {}),
+    ...(handover ? { handover } : {}),
+    ...(facings.length ? { facings, facing: formatFacings(facings) } : {}),
+  };
+}
+
 function normalizeUnit(u: Partial<Unit>, fallbackBalconies?: number): Unit {
-  const baths = typeof u.baths === 'number' && !Number.isNaN(u.baths) ? u.baths : Number(u.baths) || 0;
+  const baths = Math.max(0, typeof u.baths === 'number' && !Number.isNaN(u.baths) ? u.baths : Number(u.baths) || 0);
   const rawBalc = u.balconies;
-  const balconies =
+  const balconies = Math.max(
+    0,
     typeof rawBalc === 'number' && !Number.isNaN(rawBalc)
       ? rawBalc
       : rawBalc !== undefined && rawBalc !== null && String(rawBalc).trim() !== ''
         ? Number(rawBalc) || 0
-        : fallbackBalconies ?? (baths > 0 ? baths : 2);
+        : fallbackBalconies ?? (baths > 0 ? baths : 2)
+  );
+  const facings = Array.isArray(u.facings)
+    ? parseFacings(u.facings)
+    : typeof u.facing === 'string'
+      ? parseFacings(u.facing)
+      : ['South'];
   return {
     id: String(u.id || ''),
     code: String(u.code || ''),
-    floor: typeof u.floor === 'number' && !Number.isNaN(u.floor) ? u.floor : Number(u.floor) || 1,
-    sizeSqft: typeof u.sizeSqft === 'number' && !Number.isNaN(u.sizeSqft) ? u.sizeSqft : Number(u.sizeSqft) || 0,
-    beds: typeof u.beds === 'number' && !Number.isNaN(u.beds) ? u.beds : Number(u.beds) || 0,
+    floor: Math.max(0, typeof u.floor === 'number' && !Number.isNaN(u.floor) ? u.floor : Number(u.floor) || 1),
+    sizeSqft: Math.max(0, typeof u.sizeSqft === 'number' && !Number.isNaN(u.sizeSqft) ? u.sizeSqft : Number(u.sizeSqft) || 0),
+    beds: Math.max(0, typeof u.beds === 'number' && !Number.isNaN(u.beds) ? u.beds : Number(u.beds) || 0),
     baths,
     balconies,
-    facing: String(u.facing || 'South'),
-    price: typeof u.price === 'number' && !Number.isNaN(u.price) ? u.price : Number(u.price) || 0,
+    facing: formatFacings(facings),
+    facings,
+    price: Math.max(0, typeof u.price === 'number' && !Number.isNaN(u.price) ? u.price : Number(u.price) || 0),
     status: u.status === 'booked' || u.status === 'sold' ? u.status : 'available',
     ...(u.floorPlanUrl ? { floorPlanUrl: String(u.floorPlanUrl) } : {}),
   };
@@ -104,10 +140,12 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
     typeof l.propertyId === 'string' && l.propertyId.trim()
       ? normalizePropertyId(l.propertyId)
       : fallbackPropertyId(id);
+  const ownerId = typeof l.ownerId === 'string' && l.ownerId.trim() ? l.ownerId.trim() : undefined;
   return {
     ...l,
     id,
     propertyId,
+    ...(ownerId ? { ownerId } : { ownerId: undefined }),
     title: typeof l.title === 'string' ? l.title : '',
     titleMode: l.titleMode === 'price' ? 'price' : 'name',
     summary: typeof l.summary === 'string' ? l.summary : '',
@@ -139,7 +177,7 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
       negotiable: Boolean(l.price?.negotiable),
       ...(typeof l.price?.label === 'string' && l.price.label.trim() ? { label: l.price.label.trim() } : {}),
     },
-    core: l.core || {},
+    core: normalizeCore(l.core),
     trust: {
       ...(l.trust || {}),
       developer: typeof l.trust?.developer === 'string' ? l.trust.developer : '',
@@ -158,8 +196,9 @@ function fromDoc(id: string, data: Record<string, unknown>): Listing {
  * - contact, sections and amenities are trimmed and validated
  */
 export function sanitizeListing(l: Listing): Listing {
-  const { titleBn: _t, taglineBn: _g, chapters, propertyId: rawPropertyId, ...rest } = l;
+  const { titleBn: _t, taglineBn: _g, chapters, propertyId: rawPropertyId, ownerId: rawOwnerId, ...rest } = l;
   const normalizedPropertyId = normalizePropertyId(rawPropertyId);
+  const cleanOwnerId = typeof rawOwnerId === 'string' && rawOwnerId.trim() ? rawOwnerId.trim().slice(0, 128) : undefined;
   const stripCaption = ({ captionBn: _c, ...img }: MediaImage): MediaImage => ({ ...img, url: img.url.trim() });
 
   const hero = stripCaption(l.media.hero);
@@ -190,6 +229,7 @@ export function sanitizeListing(l: Listing): Listing {
   return {
     ...rest,
     ...(normalizedPropertyId ? { propertyId: normalizedPropertyId } : {}),
+    ...(cleanOwnerId ? { ownerId: cleanOwnerId } : {}),
     title: resolvedTitle,
     titleMode,
     summary: l.summary.trim(),
@@ -200,6 +240,7 @@ export function sanitizeListing(l: Listing): Listing {
       ...(l.price?.label?.trim() ? { label: l.price.label.trim() } : {}),
     },
     location: { ...location, area: location.area.trim(), city: location.city.trim(), address: location.address.trim() },
+    core: normalizeCore(l.core),
     units: Array.isArray(l.units) ? l.units.map((u) => normalizeUnit(u, l.core?.balconies)) : [],
     facts,
     media: {
@@ -221,7 +262,10 @@ export function sanitizeListing(l: Listing): Listing {
       }))
       .filter((v) => v.label),
     trust: { ...l.trust, milestones: l.trust.milestones.filter((m) => m.label.trim()) },
-    sections: normalizeSections(l.sections),
+    sections:
+      l.kind === 'single' && l.parent?.id
+        ? normalizeSections(l.sections)
+        : clearAllSectionSync(normalizeSections(l.sections)),
     contact: normalizeContact(l.contact),
   };
 }
@@ -230,7 +274,7 @@ export const PUBLISHED_SEEDS = SEED_LISTINGS.filter((l) => l.publish === 'publis
 
 /* ── Smart In-Memory + Session Cache ───────────────────────────── */
 
-const SESSION_CACHE_KEY = 'jonopod_listings_cache_v3';
+const SESSION_CACHE_KEY = 'jonopod_listings_cache_v4';
 
 interface ListingsCache {
   published: { listings: Listing[]; fromSeed: boolean } | null;
@@ -339,6 +383,7 @@ function getCachedChildren(parentId: string | undefined, isAdmin: boolean): List
 type PublishedState = { listings: Listing[]; loading: boolean; fromSeed: boolean };
 const publishedSubscribers = new Set<(s: PublishedState) => void>();
 let publishedUnsub: (() => void) | null = null;
+let publishedUrgent = false;
 
 function notifyPublished(next: PublishedState) {
   publishedSubscribers.forEach((cb) => cb(next));
@@ -404,8 +449,42 @@ function removeFromCache(id: string) {
   persistSessionCache();
 }
 
-function ensurePublishedSubscription() {
-  if (publishedUnsub) return;
+// Keep listings cache immediately consistent whenever an owner is deleted
+onOwnerDeleted((deletedOwnerId) => {
+  let changed = false;
+  const stripOwner = (l: Listing): Listing => {
+    if (l.ownerId !== deletedOwnerId) return l;
+    changed = true;
+    const { ownerId: _drop, ...rest } = l;
+    return rest;
+  };
+  for (const [docId, item] of cache.byId.entries()) {
+    if (item.ownerId === deletedOwnerId) {
+      const next = stripOwner(item);
+      cache.byId.set(docId, next);
+      if (next.slug) cache.bySlug.set(next.slug, next);
+    }
+  }
+  if (!changed) return;
+  if (cache.all) {
+    cache.all = cache.all.map(stripOwner);
+  }
+  if (cache.published) {
+    const nextPub = cache.published.listings.map(stripOwner);
+    cache.published = { ...cache.published, listings: nextPub };
+    notifyPublished({ listings: nextPub, loading: false, fromSeed: cache.published.fromSeed });
+  }
+  rebuildParentIndex(Array.from(cache.byId.values()));
+  persistSessionCache();
+});
+
+function ensurePublishedSubscription(urgent = false) {
+  if (publishedUnsub && (!urgent || publishedUrgent)) return;
+  if (publishedUnsub && urgent && !publishedUrgent) {
+    publishedUnsub();
+    publishedUnsub = null;
+  }
+  if (urgent) publishedUrgent = true;
   publishedUnsub = lazySubscribe((fb) => fb.onSnapshot(
     fb.query(fb.collection(fb.db, COL), fb.where('publish', '==', 'published')),
     (snap) => {
@@ -436,7 +515,7 @@ function ensurePublishedSubscription() {
       }
       notifyPublished({ listings: cache.published.listings, loading: false, fromSeed: cache.published.fromSeed });
     }
-  ));
+  ), urgent);
 }
 
 /* ── Reads ─────────────────────────────────────────────────────── */
@@ -445,7 +524,7 @@ function ensurePublishedSubscription() {
  * Public listings. Serves instantly from memory/session cache when
  * navigating back, while staying live via a shared Firestore listener.
  */
-export function usePublishedListings() {
+export function usePublishedListings(urgent = false) {
   const [state, setState] = useState<PublishedState>(() =>
     cache.published
       ? { listings: cache.published.listings, loading: false, fromSeed: cache.published.fromSeed }
@@ -454,14 +533,14 @@ export function usePublishedListings() {
 
   useEffect(() => {
     publishedSubscribers.add(setState);
-    ensurePublishedSubscription();
+    ensurePublishedSubscription(urgent);
     if (cache.published) {
       setState({ listings: cache.published.listings, loading: false, fromSeed: cache.published.fromSeed });
     }
     return () => {
       publishedSubscribers.delete(setState);
     };
-  }, []);
+  }, [urgent]);
 
   return state;
 }
@@ -716,6 +795,7 @@ export function useChildListings(parentId: string | undefined, isAdmin: boolean)
 
 const backfilledPropertyIds = new Set<string>();
 const reservedPropertyIds = new Set<string>();
+const reservedSlugs = new Set<string>();
 
 function isPropertyIdInCache(propertyId: string, exceptId?: string): boolean {
   const normalized = normalizePropertyId(propertyId);
@@ -768,33 +848,220 @@ export async function isSlugTaken(slug: string, exceptId?: string): Promise<bool
   return snap.docs.some((d) => d.id !== exceptId);
 }
 
-/** Creates or updates. Returns the document id. */
+/**
+ * Checks Firestore for another single apartment listing already linked to the
+ * same project unit, enforcing a strict 1-to-1 single-source-of-truth link.
+ */
+export async function isUnitLinkTaken(
+  parentId: string,
+  unitId: string,
+  exceptId?: string,
+  unitCode?: string
+): Promise<Listing | null> {
+  if (!parentId || !unitId || parentId.startsWith('seed-')) return null;
+  const fb = await loadFirebase();
+  const snap = await fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('parent.id', '==', parentId)));
+  const targetIdLower = unitId.toLowerCase();
+  const targetCodeLower = unitCode?.trim().toLowerCase();
+  for (const d of snap.docs) {
+    if (d.id === exceptId) continue;
+    const item = fromDoc(d.id, d.data());
+    const linked = item.parent?.unitId?.trim();
+    if (!linked) continue;
+    const linkedLower = linked.toLowerCase();
+    if (linked === unitId || linkedLower === targetIdLower || (targetCodeLower && linkedLower === targetCodeLower)) {
+      return item;
+    }
+  }
+  return null;
+}
+
+/** Builds a clean, schema-valid Firestore payload without the top-level `id` field. */
+function buildDocumentPayload(listing: Listing, now: string): Record<string, unknown> {
+  const { id: _id, propertyId: rawPid, ...rest } = sanitizeListing(listing);
+  const normalizedPid = normalizePropertyId(rawPid);
+  const validPid = normalizedPid && isValidPropertyId(normalizedPid) ? normalizedPid : undefined;
+  return clean({
+    ...rest,
+    ...(validPid ? { propertyId: validPid } : {}),
+    updatedAt: now,
+  });
+}
+
+/**
+ * Creates or updates a listing. Returns the document id.
+ * - Saving a single listing linked to a project enforces project-owned floor
+ *   specs (`core.totalFloors` from the project, and `core.floor` from the
+ *   linked unit row) and atomically syncs unit-level specs (size, beds, baths,
+ *   balconies, facing, price) back to the parent project's matching `units` row.
+ * - Saving a project enforces linked single listings as the source of truth
+ *   for unit-level specs, atomically propagates updated project `totalFloors`
+ *   and unit `floor` down to all linked child documents, and cleanly clears
+ *   dangling `unitId` links if any unit row was removed.
+ */
 export async function saveListing(listing: Listing, uid: string): Promise<string> {
   const now = new Date().toISOString();
   const prevSlug = listing.id ? cache.byId.get(listing.id)?.slug : undefined;
-  const { id, ...rest } = sanitizeListing(listing);
-  const existingDocId = id && !id.startsWith('seed-') ? id : undefined;
-  const requestedPid = normalizePropertyId(rest.propertyId);
+  let sanitizedInput = sanitizeListing(listing);
+  if (sanitizedInput.ownerId?.startsWith('seed-')) {
+    const persistedOwnerId = await ensureOwnerPersisted(sanitizedInput.ownerId, uid);
+    sanitizedInput = { ...sanitizedInput, ownerId: persistedOwnerId };
+  }
+  const existingDocId = sanitizedInput.id && !sanitizedInput.id.startsWith('seed-') ? sanitizedInput.id : undefined;
+  const requestedPid = normalizePropertyId(sanitizedInput.propertyId);
   const propertyId =
     requestedPid && isValidPropertyId(requestedPid) && !(await isPropertyIdTaken(requestedPid, existingDocId))
       ? requestedPid
       : await generateUniquePropertyId(existingDocId);
-  const payload = clean({ ...rest, propertyId, updatedAt: now });
+
   const fb = await loadFirebase();
+  const targetRef = existingDocId ? fb.doc(fb.db, COL, existingDocId) : fb.doc(fb.collection(fb.db, COL));
+  const docId = targetRef.id;
+
   try {
-    if (existingDocId) {
-      await fb.setDoc(fb.doc(fb.db, COL, existingDocId), payload);
-      const updated = fromDoc(existingDocId, payload as unknown as Record<string, unknown>);
-      upsertInCache(updated, prevSlug);
-      return existingDocId;
+    /* ── Case A: Linked single listing → inherit project floor/totalFloors & sync unit specs to parent ── */
+    if (
+      sanitizedInput.kind === 'single' &&
+      sanitizedInput.parent?.id &&
+      !sanitizedInput.parent.id.startsWith('seed-')
+    ) {
+      const parentId = sanitizedInput.parent.id;
+      const parentRef = fb.doc(fb.db, COL, parentId);
+      const parentSnap = await fb.getDoc(parentRef);
+
+      let childToSave: Listing = { ...sanitizedInput, id: docId, propertyId };
+      let parentPayload: Record<string, unknown> | null = null;
+      let updatedParentDoc: Listing | null = null;
+
+      if (parentSnap.exists()) {
+        const parentDoc = fromDoc(parentSnap.id, parentSnap.data());
+        if (parentDoc.kind === 'project') {
+          if (childToSave.parent?.unitId) {
+            const uIdx = findUnitIndex(parentDoc.units, childToSave.parent.unitId);
+            if (uIdx >= 0) {
+              const prevUnit = parentDoc.units[uIdx];
+              if (childToSave.parent.unitId !== prevUnit.id) {
+                childToSave = { ...childToSave, parent: { id: parentId, unitId: prevUnit.id } };
+              }
+              const nextUnit = syncUnitFromListing(prevUnit, childToSave);
+              if (!unitSyncedFieldsEqual(prevUnit, nextUnit)) {
+                const nextUnits = parentDoc.units.map((u, i) => (i === uIdx ? nextUnit : u));
+                parentPayload = buildDocumentPayload({ ...parentDoc, units: nextUnits, updatedAt: now }, now);
+                updatedParentDoc = fromDoc(parentId, parentPayload);
+              }
+            }
+          }
+          // Enforce project-owned floor (from linked unit) & totalFloors (from project) in the saved document.
+          childToSave = applyProjectFloorSpecs(childToSave, updatedParentDoc ?? parentDoc);
+        }
+      }
+
+      const baseChildPayload = buildDocumentPayload(childToSave, now);
+      const childPayload = existingDocId ? baseChildPayload : { ...baseChildPayload, createdAt: now, createdBy: uid };
+
+      if (parentPayload && updatedParentDoc) {
+        const batch = fb.writeBatch(fb.db);
+        batch.set(targetRef, childPayload);
+        batch.set(parentRef, parentPayload);
+        await batch.commit();
+      } else {
+        await fb.setDoc(targetRef, childPayload);
+      }
+
+      const savedChild = fromDoc(docId, childPayload);
+      if (sanitizedInput.id && sanitizedInput.id.startsWith('seed-')) {
+        cache.byId.delete(sanitizedInput.id);
+      }
+      upsertInCache(savedChild, prevSlug);
+      if (updatedParentDoc) {
+        upsertInCache(updatedParentDoc);
+      }
+      return docId;
     }
-    const ref = await fb.addDoc(fb.collection(fb.db, COL), { ...payload, createdAt: now, createdBy: uid });
-    const created = fromDoc(ref.id, { ...payload, createdAt: now, createdBy: uid } as unknown as Record<string, unknown>);
-    if (id && id.startsWith('seed-')) {
-      cache.byId.delete(id);
+
+    /* ── Case B: Existing project → protect linked units, propagate floor/totalFloors & clean removed links ── */
+    if (sanitizedInput.kind === 'project' && existingDocId) {
+      const [prevProjectSnap, childrenSnap] = await Promise.all([
+        fb.getDoc(targetRef),
+        fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('parent.id', '==', existingDocId))),
+      ]);
+      const prevProjectDoc = prevProjectSnap.exists() ? fromDoc(prevProjectSnap.id, prevProjectSnap.data()) : null;
+      const children = childrenSnap.docs.map((d) => fromDoc(d.id, d.data()));
+
+      // Single listings are authoritative for unit-level specs; project remains authoritative for floor & totalFloors.
+      const syncedProject = withLinkedUnits({ ...sanitizedInput, id: docId, propertyId }, children);
+
+      // Update linked children atomically:
+      // 1) If a linked unit row was deleted, unlink `unitId` while preserving legacy specs + latest floor/totalFloors.
+      // 2) Otherwise, propagate project-owned `totalFloors` and linked unit `floor` down to each child document.
+      const childUpdates: { ref: ReturnType<typeof fb.doc>; payload: Record<string, unknown>; item: Listing }[] = [];
+      for (const child of children) {
+        const linkedUid = child.parent?.unitId;
+        if (linkedUid && findUnitIndex(syncedProject.units, linkedUid) < 0) {
+          const prevUnit = prevProjectDoc ? linkedUnit(child, prevProjectDoc) : undefined;
+          const hydrated = prevUnit ? hydrateLegacyFromUnit(child, prevUnit) : child;
+          const unlinkedChild: Listing = {
+            ...hydrated,
+            parent: { id: existingDocId },
+            core: {
+              ...hydrated.core,
+              ...(prevUnit && hydrated.core.floor === undefined ? { floor: prevUnit.floor } : {}),
+              totalFloors: syncedProject.core.totalFloors,
+              floorSummary: syncedProject.core.floorSummary,
+            },
+            updatedAt: now,
+          };
+          const cPayload = buildDocumentPayload(unlinkedChild, now);
+          childUpdates.push({
+            ref: fb.doc(fb.db, COL, child.id),
+            payload: cPayload,
+            item: fromDoc(child.id, cPayload),
+          });
+          continue;
+        }
+
+        const syncedChild = applyProjectFloorSpecs(child, syncedProject);
+        if (syncedChild !== child) {
+          const cPayload = buildDocumentPayload({ ...syncedChild, updatedAt: now }, now);
+          childUpdates.push({
+            ref: fb.doc(fb.db, COL, child.id),
+            payload: cPayload,
+            item: fromDoc(child.id, cPayload),
+          });
+        }
+      }
+
+      const projectPayload = buildDocumentPayload(syncedProject, now);
+      if (childUpdates.length > 0) {
+        const batch = fb.writeBatch(fb.db);
+        batch.set(targetRef, projectPayload);
+        for (const u of childUpdates) {
+          batch.set(u.ref, u.payload);
+        }
+        await batch.commit();
+      } else {
+        await fb.setDoc(targetRef, projectPayload);
+      }
+
+      const savedProject = fromDoc(docId, projectPayload);
+      upsertInCache(savedProject, prevSlug);
+      for (const u of childUpdates) {
+        upsertInCache(u.item);
+      }
+      return docId;
     }
-    upsertInCache(created, prevSlug);
-    return ref.id;
+
+    /* ── Case C: Standalone single listing or newly created project ── */
+    const basePayload = buildDocumentPayload({ ...sanitizedInput, id: docId, propertyId }, now);
+    const payload = existingDocId ? basePayload : { ...basePayload, createdAt: now, createdBy: uid };
+    await fb.setDoc(targetRef, payload);
+
+    const saved = fromDoc(docId, payload);
+    if (sanitizedInput.id && sanitizedInput.id.startsWith('seed-')) {
+      cache.byId.delete(sanitizedInput.id);
+    }
+    upsertInCache(saved, prevSlug);
+    return docId;
   } catch (err) {
     handleFirestoreError(err, existingDocId ? OperationType.UPDATE : OperationType.CREATE, existingDocId ? `${COL}/${existingDocId}` : COL);
   }
@@ -835,7 +1102,38 @@ export async function deleteListing(id: string) {
   try {
     if (id && !id.startsWith('seed-')) {
       const fb = await loadFirebase();
-      await fb.deleteDoc(fb.doc(fb.db, COL, id));
+      const targetRef = fb.doc(fb.db, COL, id);
+      const [targetSnap, childrenSnap] = await Promise.all([
+        fb.getDoc(targetRef),
+        fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('parent.id', '==', id))),
+      ]);
+
+      if (!childrenSnap.empty) {
+        const now = new Date().toISOString();
+        const projectDoc = targetSnap.exists() ? fromDoc(targetSnap.id, targetSnap.data()) : null;
+        const batch = fb.writeBatch(fb.db);
+        batch.delete(targetRef);
+        const unlinkedChildren: Listing[] = [];
+
+        for (const d of childrenSnap.docs) {
+          const child = fromDoc(d.id, d.data());
+          const prevUnit = projectDoc ? linkedUnit(child, projectDoc) : undefined;
+          const hydrated = prevUnit ? hydrateLegacyFromUnit(child, prevUnit) : child;
+          const { parent: _dropParent, ...standalone } = hydrated;
+          const cPayload = buildDocumentPayload({ ...standalone, updatedAt: now }, now);
+          batch.set(fb.doc(fb.db, COL, child.id), cPayload);
+          unlinkedChildren.push(fromDoc(child.id, cPayload));
+        }
+
+        await batch.commit();
+        removeFromCache(id);
+        for (const c of unlinkedChildren) {
+          upsertInCache(c);
+        }
+        return;
+      }
+
+      await fb.deleteDoc(targetRef);
     }
     removeFromCache(id);
   } catch (err) {
@@ -843,32 +1141,160 @@ export async function deleteListing(id: string) {
   }
 }
 
-export async function duplicateListing(l: Listing, uid: string): Promise<string> {
-  let slug = `${l.slug}-copy`;
-  let n = 2;
-  while (await isSlugTaken(slug)) slug = `${l.slug}-copy-${n++}`;
-  // A unit can only have one page, so a copied apartment keeps the project but not the unit.
-  const parent = l.parent ? { id: l.parent.id } : undefined;
-  return saveListing({ ...l, id: '', propertyId: '', slug, parent, title: `${l.title} (Copy)`, publish: 'draft', featured: false }, uid);
+export interface DuplicateListingOptions {
+  /** Optional already-loaded parent project (used as fallback if the parent doc was deleted). */
+  parentProject?: Listing | null;
+  /** Optional already-loaded child listings (for projects) so unit specs stay authoritative. */
+  projectChildren?: Listing[];
+}
+
+export interface DuplicateListingResult {
+  id: string;
+  listing: Listing;
+  /** Set when a linked unit page was copied and detached from its exclusive unit slot. */
+  detachedUnitCode?: string;
+  /** Set when a linked listing's parent did not exist in Firestore and inherited fields were materialized standalone. */
+  detachedParent?: boolean;
+}
+
+/**
+ * Atomically reserves `candidate` in memory before checking Firestore so concurrent
+ * copy requests in the same session can never pick the same slug.
+ */
+async function tryReserveSlug(candidate: string): Promise<boolean> {
+  if (reservedSlugs.has(candidate)) return false;
+  reservedSlugs.add(candidate);
+  try {
+    const taken = await isSlugTaken(candidate);
+    if (taken) {
+      reservedSlugs.delete(candidate);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    reservedSlugs.delete(candidate);
+    throw err;
+  }
+}
+
+/**
+ * Creates a deep-cloned, self-consistent draft duplicate of any listing:
+ * - Generates a unique URL slug (avoiding `-copy-copy` chains and concurrent races)
+ *   and a brand-new unique Property ID.
+ * - Preserves all specs, media, sections, amenities, verification, and contact details.
+ * - For linked single properties: resolves the live parent project from Firestore,
+ *   preserves unit floor/facing/specs before detaching `unitId` (1-to-1 unit rule),
+ *   and falls back cleanly to a standalone draft if the parent no longer exists.
+ * - For multi-unit projects: folds linked single-page unit specs into the copied unit
+ *   rows and assigns fresh unit IDs.
+ */
+export async function duplicateListing(
+  l: Listing,
+  uid: string,
+  options: DuplicateListingOptions = {}
+): Promise<DuplicateListingResult> {
+  const fb = await loadFirebase();
+
+  let persistedParent: Listing | null = null;
+  let fallbackParent: Listing | null = options.parentProject ?? null;
+  let projectChildren: Listing[] | undefined = options.projectChildren;
+
+  if (l.kind === 'single' && l.parent?.id) {
+    const parentId = l.parent.id;
+    if (parentId.startsWith('seed-')) {
+      fallbackParent =
+        fallbackParent ?? cache.byId.get(parentId) ?? SEED_LISTINGS.find((s) => s.id === parentId) ?? null;
+      if (fallbackParent?.slug) {
+        const snap = await fb.getDocs(
+          fb.query(fb.collection(fb.db, COL), fb.where('slug', '==', fallbackParent.slug), fb.limit(1))
+        );
+        if (!snap.empty) {
+          const found = fromDoc(snap.docs[0].id, snap.docs[0].data());
+          if (found.kind === 'project') persistedParent = found;
+        }
+      }
+    } else {
+      const parentSnap = await fb.getDoc(fb.doc(fb.db, COL, parentId));
+      if (parentSnap.exists()) {
+        const found = fromDoc(parentSnap.id, parentSnap.data());
+        if (found.kind === 'project') persistedParent = found;
+      } else {
+        fallbackParent = fallbackParent ?? cache.byId.get(parentId) ?? null;
+      }
+    }
+  } else if (l.kind === 'project' && !projectChildren) {
+    if (l.id && !l.id.startsWith('seed-')) {
+      const cachedKids = cache.childrenByParent.get(l.id);
+      if (cachedKids) {
+        projectChildren = cachedKids;
+      } else {
+        const snap = await fb.getDocs(fb.query(fb.collection(fb.db, COL), fb.where('parent.id', '==', l.id)));
+        projectChildren = snap.docs.map((d) => fromDoc(d.id, d.data()));
+      }
+    } else if (l.id && l.id.startsWith('seed-')) {
+      projectChildren = SEED_LISTINGS.filter((s) => s.parent?.id === l.id);
+    }
+  }
+
+  const knownListings = cache.all ?? Array.from(cache.byId.values());
+  const existingTitles = knownListings
+    .filter((item) => !cache.hasFirestoreData || !item.id.startsWith('seed-'))
+    .map((item) => item.title)
+    .filter(Boolean);
+
+  const slugSource =
+    l.kind === 'single' && (persistedParent || fallbackParent)
+      ? withParent(l, persistedParent ?? fallbackParent)
+      : l;
+  const slug = await resolveUniqueCopySlug(slugSource, async (candidate) => !(await tryReserveSlug(candidate)));
+  try {
+    const prepared = prepareDuplicateListing(l, {
+      uid,
+      slug,
+      persistedParent,
+      fallbackParent,
+      projectChildren,
+      existingTitles,
+    });
+    const id = await saveListing(prepared.listing, uid);
+    const saved = cache.byId.get(id) ?? { ...prepared.listing, id };
+    return {
+      id,
+      listing: saved,
+      ...(prepared.detachedUnitCode ? { detachedUnitCode: prepared.detachedUnitCode } : {}),
+      ...(prepared.detachedParent ? { detachedParent: prepared.detachedParent } : {}),
+    };
+  } finally {
+    reservedSlugs.delete(slug);
+  }
 }
 
 /** Creates a draft apartment page for one unit of a project. Returns the new id. */
 export async function createUnitListing(project: Listing, unit: Unit, uid: string): Promise<string> {
+  if (project.id && !project.id.startsWith('seed-')) {
+    const existing = await isUnitLinkTaken(project.id, unit.id, undefined, unit.code);
+    if (existing) {
+      throw new Error(`Unit ${unit.code} is already linked to "${existing.title}".`);
+    }
+  }
   const draft = draftFromUnit(project, unit, uid);
   let slug = draft.slug;
   let n = 2;
-  while (await isSlugTaken(slug)) slug = `${draft.slug}-${n++}`;
+  while (await isSlugTaken(slug)) slug = withSlugSuffix(draft.slug, `-${n++}`);
   return saveListing({ ...draft, slug }, uid);
 }
 
 export async function seedListings(uid: string, which: Listing[] = SEED_LISTINGS) {
+  // Seed owners first so seeded listings link to real Firestore owner document ids.
+  const ownerIdMap = await seedOwners(uid);
   // Projects first so apartments can be re-pointed at the real document ids.
   const ordered = [...which].sort((a, b) => Number(!!a.parent) - Number(!!b.parent));
   const idMap = new Map<string, string>();
   for (const l of ordered) {
     if (await isSlugTaken(l.slug)) continue;
     const parent = l.parent ? { ...l.parent, id: idMap.get(l.parent.id) ?? l.parent.id } : undefined;
-    const newId = await saveListing({ ...l, id: '', parent }, uid);
+    const ownerId = l.ownerId ? (ownerIdMap.get(l.ownerId) ?? l.ownerId) : undefined;
+    const newId = await saveListing({ ...l, id: '', parent, ownerId }, uid);
     idMap.set(l.id, newId);
   }
 }
@@ -877,6 +1303,55 @@ export async function seedListings(uid: string, which: Listing[] = SEED_LISTINGS
 
 const LOCAL_INQUIRIES_KEY = 'jonopod_contact_inquiries';
 
+function safeStr(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function timestampToIso(raw: unknown): string {
+  if (raw && typeof raw === 'object' && 'toDate' in raw && typeof (raw as { toDate: unknown }).toDate === 'function') {
+    const d = (raw as { toDate: () => Date }).toDate();
+    if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return '';
+}
+
+function fromInquiryDoc(id: string, raw: Record<string, unknown>): TourInquiry {
+  const status = raw.status === 'confirmed' || raw.status === 'completed' ? raw.status : 'pending';
+  const tourType =
+    raw.tourType === 'virtual-3d' || raw.tourType === 'architectural-consultation'
+      ? raw.tourType
+      : 'in-person';
+  const intent =
+    raw.intent === 'sell' || raw.intent === 'buy' || raw.intent === 'general' ? raw.intent : undefined;
+  const source =
+    raw.source === 'contact-section' || raw.source === 'property-page' || raw.source === 'modal'
+      ? raw.source
+      : undefined;
+  const location = safeStr(raw.location);
+  const propertySpec = safeStr(raw.propertySpec);
+  const userId = safeStr(raw.userId);
+  const createdAt = timestampToIso(raw.serverTimestamp) || safeStr(raw.createdAt);
+
+  return {
+    id,
+    propertyId: safeStr(raw.propertyId),
+    propertyTitle: safeStr(raw.propertyTitle),
+    ...(userId ? { userId } : {}),
+    fullName: safeStr(raw.fullName) || 'Unnamed',
+    email: safeStr(raw.email),
+    phone: safeStr(raw.phone),
+    tourType,
+    preferredDate: safeStr(raw.preferredDate),
+    message: safeStr(raw.message),
+    status,
+    createdAt,
+    ...(intent ? { intent } : {}),
+    ...(location ? { location } : {}),
+    ...(propertySpec ? { propertySpec } : {}),
+    ...(source ? { source } : {}),
+  };
+}
+
 function readLocalInquiries(): TourInquiry[] {
   if (typeof localStorage === 'undefined') return [];
   try {
@@ -884,25 +1359,20 @@ function readLocalInquiries(): TourInquiry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((item, idx) => ({
-      ...item,
-      id: item.id || `local-${idx}`,
-      status: item.status || 'pending',
-    }));
+    return parsed
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item, idx) => fromInquiryDoc(safeStr(item.id) || `local-${idx}`, item));
   } catch {
     return [];
   }
 }
 
 function mergeInquiries(remote: TourInquiry[], local: TourInquiry[]): TourInquiry[] {
-  const remoteKeys = new Set(
-    remote.map((r) => `${r.fullName}|${r.phone}|${(r.createdAt || '').slice(0, 16)}`)
-  );
-  const uniqueLocal = local.filter(
-    (l) => !remoteKeys.has(`${l.fullName}|${l.phone}|${(l.createdAt || '').slice(0, 16)}`)
-  );
+  const keyOf = (i: TourInquiry) => `${safeStr(i.fullName)}|${safeStr(i.phone)}|${safeStr(i.createdAt).slice(0, 16)}`;
+  const remoteKeys = new Set(remote.map(keyOf));
+  const uniqueLocal = local.filter((l) => !remoteKeys.has(keyOf(l)));
   return [...remote, ...uniqueLocal].sort((a, b) =>
-    (b.createdAt || '').localeCompare(a.createdAt || '')
+    safeStr(b.createdAt).localeCompare(safeStr(a.createdAt))
   );
 }
 
@@ -930,7 +1400,7 @@ export function useInquiries(enabled: boolean) {
     const unsub = lazySubscribe((fb) => fb.onSnapshot(
       fb.collection(fb.db, 'inquiries'),
       (snap) => {
-        const remote = snap.docs.map((d) => ({ ...(d.data() as TourInquiry), id: d.id }));
+        const remote = snap.docs.map((d) => fromInquiryDoc(d.id, d.data() as Record<string, unknown>));
         const items = mergeInquiries(remote, readLocalInquiries());
         notifyInquiries(items);
       },

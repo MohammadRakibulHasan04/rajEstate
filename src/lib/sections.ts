@@ -6,10 +6,13 @@
 ------------------------------------------------------------------- */
 import {
   BUILT_IN_SECTION_TYPES,
+  BuiltInSection,
   BuiltInSectionType,
   CustomSection,
   Listing,
   ListingSection,
+  SYNCABLE_SECTION_TYPES,
+  SyncableSectionType,
 } from '../types/listing';
 import { customFacts } from './significance';
 import { isImageUrl, isSafeHttpUrl } from './media';
@@ -28,17 +31,17 @@ export const SECTION_META: Record<BuiltInSectionType, SectionMeta> = {
   },
   amenities: { label: 'সুযোগ-সুবিধা', navLabel: 'সুযোগ-সুবিধা', description: 'ভবন ও ফ্ল্যাটের সকল অভ্যন্তরীণ ও নাগরিক সুযোগ-সুবিধা।' },
   location: {
-    label: 'Location & Nearby',
-    navLabel: 'Location',
+    label: 'লোকেশান ও আশপাশ',
+    navLabel: 'লোকেশান ও আশপাশ',
     description: 'Map and travel times to schools, hospitals, markets and transit.',
   },
-  legal: { label: 'Legal & Approvals', navLabel: 'Legal', description: 'Developer, RAJUK approval and land title.' },
+  legal: { label: 'আইনি তথ্য ও অনুমোদন', navLabel: 'আইনি তথ্য ও অনুমোদন', description: 'Developer, RAJUK approval and land title.' },
   verification: {
-    label: 'Verification',
-    navLabel: 'Verification',
+    label: 'তথ্য যাচাই',
+    navLabel: 'তথ্য যাচাই',
     description: 'On-site inspection, seller identity and due-diligence verification checklist.',
   },
-  progress: { label: 'Construction Progress', navLabel: 'Progress', description: 'Milestone timeline for ongoing projects.' },
+  progress: { label: 'নির্মাণকাজের অগ্রগতি', navLabel: 'নির্মাণকাজের অগ্রগতি', description: 'Milestone timeline for ongoing projects.' },
   video: {
     label: 'Project Overview Video',
     navLabel: 'Project Video',
@@ -48,6 +51,9 @@ export const SECTION_META: Record<BuiltInSectionType, SectionMeta> = {
 
 const isBuiltIn = (t: unknown): t is BuiltInSectionType =>
   typeof t === 'string' && (BUILT_IN_SECTION_TYPES as string[]).includes(t);
+const SYNCABLE_SECTION_SET: ReadonlySet<string> = new Set(SYNCABLE_SECTION_TYPES);
+export const isSyncableSectionType = (t: unknown): t is SyncableSectionType =>
+  typeof t === 'string' && SYNCABLE_SECTION_SET.has(t);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** Documents saved before sections existed: everything on, so nothing that used to render disappears. */
@@ -82,7 +88,11 @@ export function normalizeSections(raw: unknown): ListingSection[] {
       });
     } else if (isBuiltIn(s.type) && !seen.has(s.type)) {
       seen.add(s.type);
-      out.push({ id: s.type, type: s.type, enabled: s.enabled !== false });
+      const syncFlag =
+        isSyncableSectionType(s.type) && typeof s.syncWithProject === 'boolean'
+          ? { syncWithProject: s.syncWithProject }
+          : {};
+      out.push({ id: s.type, type: s.type, enabled: s.enabled !== false, ...syncFlag });
     }
   }
 
@@ -102,6 +112,39 @@ export const resolveSections = (l: Listing): ListingSection[] => normalizeSectio
 
 export function isSectionEnabled(l: Listing, type: BuiltInSectionType): boolean {
   return resolveSections(l).some((s) => s.type === type && s.enabled);
+}
+
+/** True when a listing carries its own locally stored data for one of the project-syncable sections. */
+export function hasOwnSyncableSectionContent(l: Listing, type: SyncableSectionType): boolean {
+  switch (type) {
+    case 'amenities':
+      return l.amenities.some((a) => a.label.trim());
+    case 'location':
+      return l.nearby.some((p) => p.name.trim()) || Boolean(l.location.mapEmbedUrl?.trim());
+    case 'legal':
+      return Boolean(l.trust.developer?.trim() || l.trust.rajukApproval?.trim() || l.trust.landTitle?.trim());
+    case 'verification':
+      return (l.verification ?? []).some((v) => v.label.trim());
+    case 'progress':
+      return l.trust.milestones.some((m) => m.label.trim());
+  }
+}
+
+/**
+ * Whether a syncable section on a single property linked to a multi-unit project
+ * should stay live-synced with its parent project.
+ * - Non-linked listings (standalone single properties or projects) are never synced.
+ * - Explicit `syncWithProject` booleans (`true` / `false`) always win.
+ * - Legacy linked listings without an explicit boolean default to synced (`true`)
+ *   when the section has no local content, and unsynced (`false`) when custom data exists.
+ */
+export function isSectionSyncedWithProject(l: Listing, type: SyncableSectionType): boolean {
+  if (l.kind !== 'single' || !l.parent?.id) return false;
+  const sec = resolveSections(l).find((s): s is BuiltInSection => s.type === type);
+  if (sec && typeof sec.syncWithProject === 'boolean') {
+    return sec.syncWithProject;
+  }
+  return !hasOwnSyncableSectionContent(l, type);
 }
 
 export function sectionHasContent(l: Listing, s: ListingSection): boolean {
@@ -193,4 +236,35 @@ export function moveSection(list: ListingSection[], id: string, dir: -1 | 1): Li
 
 export function updateCustomSection(list: ListingSection[], id: string, patch: Partial<Omit<CustomSection, 'id' | 'type'>>): ListingSection[] {
   return list.map((s) => (s.id === id && s.type === 'custom' ? { ...s, ...patch } : s));
+}
+
+/** Toggles `syncWithProject` on a single syncable built-in section. */
+export function setSectionSync(
+  list: ListingSection[],
+  type: SyncableSectionType,
+  syncWithProject: boolean
+): ListingSection[] {
+  return list.map((s) => (s.type === type ? { ...s, syncWithProject } : s));
+}
+
+/**
+ * Ensures every syncable section has an explicit `syncWithProject` boolean when
+ * a single property is linked to a multi-unit project, preserving existing flags
+ * and defaulting empty legacy sections to synced (`true`).
+ */
+export function initSectionSyncForLinkedListing(listing: Listing): ListingSection[] {
+  return resolveSections(listing).map((s) => {
+    if (s.type === 'custom' || !isSyncableSectionType(s.type)) return s;
+    if (typeof s.syncWithProject === 'boolean') return s;
+    return { ...s, syncWithProject: !hasOwnSyncableSectionContent(listing, s.type) };
+  });
+}
+
+/** Removes all `syncWithProject` flags (used when unlinking or switching to a project). */
+export function clearAllSectionSync(list: ListingSection[]): ListingSection[] {
+  return list.map((s) => {
+    if (s.type === 'custom' || s.syncWithProject === undefined) return s;
+    const { syncWithProject: _drop, ...rest } = s;
+    return rest;
+  });
 }

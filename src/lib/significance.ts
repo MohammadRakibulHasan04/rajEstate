@@ -4,6 +4,7 @@
    matter, and scores how well a listing tells its story.
 ------------------------------------------------------------------- */
 import { CATEGORY_LABELS, Fact, FactTier, Listing } from '../types/listing';
+import { aggregateUnitFacings, formatFacings, parseFacings, resolveFacings } from './facing';
 import { formatBdt, formatBdtRange, formatNumber, monthsUntil, formatMonth, ordinal, slugify, sqftToSqm, toBnDigits } from './format';
 
 export interface EffectivePrice {
@@ -53,17 +54,57 @@ export function unitStats(l: Listing) {
 
 /* ── Insight rules ─────────────────────────────────────────────── */
 
-export function facingWhy(facing?: string): string | undefined {
-  if (!facing) return undefined;
-  const f = facing.toLowerCase();
-  if (f.includes('south')) {
-    if (f.includes('west'))
+/**
+ * Canonical list of orientations for a listing.
+ * Projects use their explicit building facings if set, or fall back to the
+ * aggregated unique facings of their units.
+ */
+export function listingFacings(l: Listing): string[] {
+  const own = resolveFacings(l.core);
+  if (own.length) return own;
+  if (l.kind === 'project' && l.units.length) {
+    return aggregateUnitFacings(l.units);
+  }
+  return [];
+}
+
+export function facingWhy(facing?: string | readonly string[]): string | undefined {
+  const list = parseFacings(facing);
+  if (!list.length) return undefined;
+
+  const joined = list.join(' ').toLowerCase();
+  const hasSouth = joined.includes('south');
+  const hasNorth = joined.includes('north');
+  const hasEast = joined.includes('east');
+  const hasWest = joined.includes('west');
+
+  if (list.length > 1) {
+    if (hasSouth && hasNorth) {
+      return 'Cross-ventilated north–south orientation: catches the south breeze alongside cool, glare-free northern daylight.';
+    }
+    if (hasSouth && hasEast && !hasWest) {
+      return 'Multi-side open orientation: catches early morning light from the east and the south breeze all year with natural cross-ventilation.';
+    }
+    if (hasSouth && hasWest) {
+      return 'Multi-side open with year-round south breeze and afternoon sun on the west side; shaded balconies help keep rooms cool.';
+    }
+    if (hasNorth && hasEast && !hasWest) {
+      return 'Cool multi-side orientation: gentle morning sunlight from the east paired with even, glare-free northern daylight.';
+    }
+    if (hasEast && hasWest) {
+      return 'Dual east–west exposure brings morning light and evening sun with strong cross-breeze; west-side shading helps in summer.';
+    }
+    return 'Multi-side open orientation for stronger cross-ventilation and natural daylight across rooms.';
+  }
+
+  if (hasSouth) {
+    if (hasWest)
       return 'Gets the south breeze, but the afternoon sun hits the west side. Shaded balconies help keep it cool.';
     return 'Catches the south breeze all year and soft winter sun, with less direct summer heat.';
   }
-  if (f.includes('west')) return 'Strong afternoon sun warms the rooms by evening. Heat-reflective curtains are worth budgeting for.';
-  if (f.includes('east')) return 'Morning light fills the rooms early, and the interiors stay cool through the afternoon.';
-  if (f.includes('north')) return 'Even, glare-free daylight all day, and the coolest orientation through Dhaka summers.';
+  if (hasWest) return 'Strong afternoon sun warms the rooms by evening. Heat-reflective curtains are worth budgeting for.';
+  if (hasEast) return 'Morning light fills the rooms early, and the interiors stay cool through the afternoon.';
+  if (hasNorth) return 'Even, glare-free daylight all day, and the coolest orientation through Dhaka summers.';
   return undefined;
 }
 
@@ -93,7 +134,7 @@ function handoverWhy(l: Listing): string | undefined {
 
 /* ── Fact derivation ───────────────────────────────────────────── */
 
-interface DerivedFact extends Fact {}
+interface DerivedFact extends Fact { }
 
 function make(key: string, label: string, labelBn: string, value: string, why: string | undefined, tier: FactTier): DerivedFact {
   return { key, label, labelBn, value, why, tier };
@@ -118,14 +159,23 @@ export function deriveCoreFacts(l: Listing): DerivedFact[] {
     out.push(make('size', 'Living Area', 'আয়তন', value, why, l.kind === 'project' ? 'defining' : 'signature'));
   }
 
-  if (c.facing) out.push(make('facing', 'Orientation', 'মুখ', c.facing, facingWhy(c.facing), 'signature'));
+  const facings = listingFacings(l);
+  if (facings.length) out.push(make('facing', 'Orientation', 'মুখ', formatFacings(facings), facingWhy(facings), 'signature'));
 
   if (c.floor) {
     const v = c.totalFloors ? `${ordinal(c.floor)} of ${c.totalFloors} floors` : `${ordinal(c.floor)} floor`;
     out.push(make('floor', 'Floor Level', 'তলা', v, floorWhy(c.floor, c.totalFloors), 'defining'));
   } else if (c.totalFloors && l.kind === 'project') {
+    const floorNote = c.floorSummary?.trim();
     out.push(
-      make('floor', 'Building Height', 'তলা', `${c.totalFloors} storeys`, 'A boutique scale: fewer neighbours, quicker lifts, and a community you will actually know.', 'reference')
+      make(
+        'floor',
+        'Building Height',
+        'তলা',
+        floorNote ? `${c.totalFloors} storeys (${floorNote})` : `${c.totalFloors} storeys`,
+        'A boutique scale: fewer neighbours, quicker lifts, and a community you will actually know.',
+        'reference'
+      )
     );
   }
 
@@ -152,7 +202,7 @@ export function deriveCoreFacts(l: Listing): DerivedFact[] {
     );
   }
 
-  if (l.construction === 'ready' || c.handover) {
+  if (l.construction === 'ready' || c.handover?.trim()) {
     const value = l.construction === 'ready' ? 'Ready to move' : formatMonth(c.handover);
     out.push(make('handover', 'Handover', 'হস্তান্তর', value, handoverWhy(l), l.construction === 'ready' ? 'defining' : 'signature'));
   }
@@ -172,7 +222,7 @@ export function deriveCoreFacts(l: Listing): DerivedFact[] {
 
   if (c.balconies) {
     out.push(
-      make('balconies', 'Balconies', 'ব্যালকনি', String(c.balconies), `${c.balconies} private outdoor space${c.balconies > 1 ? 's' : ''} for plants, fresh air and the evening adda.`, 'reference')
+      make('balconies', 'Balconies', 'বারান্দা', String(c.balconies), `${c.balconies} private outdoor space${c.balconies > 1 ? 's' : ''} for plants, fresh air and the evening adda.`, 'reference')
     );
   }
 
@@ -258,6 +308,8 @@ export interface SpecItem {
   key: string;
   label: string;
   value: string;
+  /** Optional secondary label displayed subtly beside the primary value (e.g. "B+G+9"). */
+  sub?: string;
 }
 
 /**
@@ -278,46 +330,60 @@ export function listingSpecs(l: Listing, unitCode?: string): { primary: SpecItem
   const details: SpecItem[] = [
     {
       key: 'type',
-      label: 'Property Type',
+      label: 'প্রপার্টির ধরন',
       value: l.kind === 'project' ? `${CATEGORY_LABELS[l.category]} Project` : CATEGORY_LABELS[l.category],
     },
   ];
-  if (unitCode) details.push({ key: 'unit', label: 'Unit', value: unitCode });
+  if (unitCode) details.push({ key: 'unit', label: 'ইউনিট', value: unitCode });
 
   if (l.kind === 'project') {
-    if (l.units.length) primary.push({ key: 'units', label: 'Total Units', value: formatNumber(l.units.length) });
-    if (sizeValue) primary.push({ key: 'size', label: 'Unit Sizes', value: sizeValue });
-    const beds = Array.from(new Set(l.units.map((u) => u.beds).filter((b) => b > 0))).sort((a, b) => a - b);
-    if (beds.length) {
-      primary.push({ key: 'beds', label: 'Bedrooms', value: beds.length > 1 ? `${beds[0]}–${beds[beds.length - 1]}` : String(beds[0]) });
+    const floorNote = c.floorSummary?.trim();
+    if (c.landKatha) primary.push({ key: 'land', label: 'জমি', value: `${c.landKatha} কাঠা` });
+    if (c.totalFloors || floorNote) {
+      primary.push({
+        key: 'storeys',
+        label: 'তলা',
+        value: c.totalFloors ? String(c.totalFloors) : floorNote!,
+        ...(c.totalFloors && floorNote ? { sub: floorNote } : {}),
+      });
     }
-    const balconies = Array.from(new Set(l.units.map((u) => u.balconies).filter((b) => typeof b === 'number' && b > 0))).sort((a, b) => a - b);
-    if (balconies.length) {
-      primary.push({ key: 'balconies', label: 'Balconies', value: balconies.length > 1 ? `${balconies[0]}–${balconies[balconies.length - 1]}` : String(balconies[0]) });
-    }
-    if (c.totalFloors) primary.push({ key: 'storeys', label: 'Storeys', value: String(c.totalFloors) });
-    if (c.landKatha) details.push({ key: 'land', label: 'Land Area', value: `${c.landKatha} katha` });
+    if (l.units.length) primary.push({ key: 'units', label: 'ইউনিট', value: formatNumber(l.units.length) });
+    if (sizeValue) primary.push({ key: 'size', label: 'সাইজ', value: sizeValue });
   } else {
-    if (c.beds) primary.push({ key: 'beds', label: 'Bedrooms', value: String(c.beds) });
-    if (c.baths) primary.push({ key: 'baths', label: 'Bathrooms', value: String(c.baths) });
+    const floorNote = c.floorSummary?.trim();
+    if (c.beds) primary.push({ key: 'beds', label: 'বেডরুম', value: String(c.beds) });
+    if (c.baths) primary.push({ key: 'baths', label: 'বাথরুম', value: String(c.baths) });
     if (c.balconies !== undefined && (c.balconies > 0 || Boolean(unitCode))) {
-      primary.push({ key: 'balconies', label: 'Balconies', value: String(c.balconies) });
+      primary.push({ key: 'balconies', label: 'বারান্দা', value: String(c.balconies) });
     }
-    if (sizeValue) primary.push({ key: 'size', label: 'Area', value: sizeValue });
+    if (sizeValue) primary.push({ key: 'size', label: 'আয়তন', value: sizeValue });
     if (c.landKatha) {
-      (primary.length < 4 ? primary : details).push({ key: 'land', label: 'Land Area', value: `${c.landKatha} katha` });
+      (primary.length < 4 ? primary : details).push({ key: 'land', label: 'জমির পরিমাণ', value: `${c.landKatha} katha` });
     }
     if (c.floor) {
-      details.push({ key: 'floor', label: 'Floor', value: c.totalFloors ? `${ordinal(c.floor)} of ${c.totalFloors}` : ordinal(c.floor) });
-    } else if (c.totalFloors) {
-      details.push({ key: 'storeys', label: 'Building Height', value: `${c.totalFloors} storeys` });
+      details.push({
+        key: 'floor',
+        label: 'Floor',
+        value: c.totalFloors
+          ? `${ordinal(c.floor)} of ${c.totalFloors}${floorNote ? ` (${floorNote})` : ''}`
+          : ordinal(c.floor),
+      });
+    } else if (c.totalFloors || floorNote) {
+      details.push({
+        key: 'storeys',
+        label: 'Building Height',
+        value: c.totalFloors
+          ? `${c.totalFloors} storeys${floorNote ? ` (${floorNote})` : ''}`
+          : floorNote!,
+      });
     }
   }
 
-  if (c.facing) details.push({ key: 'facing', label: 'Facing', value: c.facing });
-  if (c.balconies && !primary.some((p) => p.key === 'balconies')) details.push({ key: 'balconies', label: 'Balconies', value: String(c.balconies) });
-  if (c.parking) details.push({ key: 'parking', label: 'Car Parking', value: String(c.parking) });
-  if (l.construction !== 'ready' && c.handover) details.push({ key: 'handover', label: 'Expected Handover', value: formatMonth(c.handover) });
+  const facings = listingFacings(l);
+  if (facings.length) details.push({ key: 'facing', label: 'দিক', value: formatFacings(facings) });
+  if (c.balconies && !primary.some((p) => p.key === 'balconies')) details.push({ key: 'balconies', label: 'বারান্দা', value: String(c.balconies) });
+  if (c.parking) details.push({ key: 'parking', label: 'পার্কিং', value: String(c.parking) });
+  if (l.construction !== 'ready' && c.handover?.trim()) details.push({ key: 'handover', label: 'হস্তান্তরের সম্ভাব্য সময়', value: formatMonth(c.handover) });
 
   return { primary, details };
 }
@@ -396,7 +462,11 @@ export function suggestSlug(l: Listing): string {
   }
   const p = effectivePrice(l);
   const pricePart = p.amount > 0 ? formatBdt(p.amount, { bn: false }).replace(/৳\s*/, '') : '';
-  const raw = [CATEGORY_LABELS[l.category], l.location.area?.trim() || l.location.city?.trim(), pricePart]
+  const raw = [
+    CATEGORY_LABELS[l.category].replace(/\//g, ' '),
+    l.location.area?.trim() || l.location.city?.trim(),
+    pricePart,
+  ]
     .filter(Boolean)
     .join(' ');
   return slugify(raw);

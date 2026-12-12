@@ -13,64 +13,7 @@ const CRITICAL_HERO_URLS = [heroBgUrl, heroFgUrl];
 const MAX_PRELOAD_WAIT_MS = 2200;
 
 /**
- * All hero video frames, resolved by Vite at build time and sorted
- * numerically (frame_001.png ... frame_NNN.webp).
- * Flexible: drop any number of frames into src/assets/frames/ and the
- * preloader + scroll sequence will automatically adapt.
- */
-const frameModules = import.meta.glob(
-  [
-    '../assets/hero-images/*.png',
-    '../assets/hero-images/*.webp',
-    '../assets/hero-images/*.jpg',
-  ],
-  {
-    eager: true,
-    query: '?url',
-    import: 'default',
-  }
-) as Record<string, string>;
-
-export const FRAME_URLS: string[] = Object.keys(frameModules)
-  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-  .map((key) => frameModules[key]);
-
-export const FRAME_COUNT = Math.max(1, FRAME_URLS.length);
-
-/** Convenience accessor using 1-based frame numbers (as in the filenames). */
-export const frameUrl = (frameNumber: number) => {
-  if (FRAME_URLS.length === 0) return '';
-  const idx = Math.min(FRAME_URLS.length, Math.max(1, frameNumber)) - 1;
-  return FRAME_URLS[idx] || '';
-};
-
-/**
- * GPU-pinned ImageBitmap cache keyed by HTMLImageElement.
- * Prevents browser discardable-memory eviction from re-decoding JPEGs during fast scroll.
- */
-const bitmapCache = new WeakMap<HTMLImageElement, ImageBitmap>();
-
-export interface DrawableFrame {
-  source: CanvasImageSource;
-  width: number;
-  height: number;
-}
-
-/**
- * Returns the fastest available drawable source (GPU-pinned ImageBitmap if ready,
- * otherwise the decoded HTMLImageElement) along with its intrinsic dimensions.
- */
-export function getDrawableFrame(img: HTMLImageElement | undefined | null): DrawableFrame | null {
-  if (!img || !img.complete || !img.naturalWidth) return null;
-  const bmp = bitmapCache.get(img);
-  if (bmp) {
-    return { source: bmp, width: bmp.width, height: bmp.height };
-  }
-  return { source: img, width: img.naturalWidth, height: img.naturalHeight };
-}
-
-/**
- * Module-level cache so decoded hero frames and preloader completion
+ * Module-level cache so decoded hero images and preloader completion
  * persist across route changes without re-fetching or re-running the intro.
  */
 let cachedImages: HTMLImageElement[] | null = null;

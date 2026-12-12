@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Listing } from '../../types/listing';
 import { Link } from '../../lib/router';
+import { bnLangAttr, hasBangla } from '../../lib/typography';
 import logoImg from '../../assets/logo.webp';
 
 interface PropertyMobileHeaderProps {
@@ -235,7 +236,14 @@ export const PropertyMobileHeader: React.FC<PropertyMobileHeaderProps> = ({
                             >
                               {String(idx + 1).padStart(2, '0')}
                             </span>
-                            <span className="text-[13px] font-mono tracking-[0.18em] uppercase truncate">
+                            <span
+                              lang={bnLangAttr(label)}
+                              className={`${
+                                hasBangla(label)
+                                  ? 'text-[15px] tracking-normal normal-case'
+                                  : 'text-[13px] tracking-[0.18em] uppercase'
+                              } font-mono truncate`}
+                            >
                               {label}
                             </span>
                           </div>

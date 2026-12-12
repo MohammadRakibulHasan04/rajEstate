@@ -2,7 +2,7 @@ import { generatePropertyId } from '../lib/propertyId';
 
 /* ------------------------------------------------------------------
    LISTING MODEL
-   A listing is either a single property (one flat / house / plot) or a
+   A listing is either a single property (one apartment/flat, house or plot) or a
    project (a building containing many units).
 
    Language convention: names, labels and headings are English; free-text
@@ -38,7 +38,10 @@ export interface Unit {
   beds: number;
   baths: number;
   balconies: number;
+  /** Derived display string mirror of `facings` (e.g. "South, East"). */
   facing: string;
+  /** Canonical list of unit orientations (e.g. ["South", "East"]). */
+  facings?: string[];
   price: number;
   status: UnitStatus;
   floorPlanUrl?: string;
@@ -136,22 +139,28 @@ export interface CoreSpecs {
   parking?: number;
   floor?: number;
   totalFloors?: number;
+  /** Optional additional floor structure info (e.g. "B+G+9", "2B+G+12"). */
+  floorSummary?: string;
+  /** Derived display string mirror of `facings` (e.g. "South, East"). */
   facing?: string;
+  /** Canonical list of orientations (e.g. ["South", "East"]). */
+  facings?: string[];
   landKatha?: number;
-  /** YYYY-MM */
+  /** Optional expected handover month (YYYY-MM). Omitted when not specified. */
   handover?: string;
 }
 
 /**
- * Links a single listing (e.g. one apartment) to the project it belongs to.
+ * Links a single listing (e.g. one apartment/flat) to the project it belongs to.
  * Only the id is stored; slug/title are resolved at runtime so renaming a
  * project never leaves stale links behind.
  */
 export interface ParentLink {
   /** Document id of the project listing. */
   id: string;
-  /** Id of the matching row in the project's `units`. When set, size, rooms,
-   *  floor, facing, price and availability come from that unit. */
+  /** Id of the matching row in the project's `units`. This single listing is
+   *  the source of truth for unit-level basic info (size, rooms, floor, facing,
+   *  price) and syncs those fields to the project's unit row on save. */
   unitId?: string;
 }
 
@@ -178,10 +187,15 @@ export interface ListingContact {
 /** Optional, admin-controlled blocks of the public detail page. */
 export type BuiltInSectionType = 'specifications' | 'amenities' | 'location' | 'legal' | 'verification' | 'progress' | 'video';
 
+/** Built-in sections that can be synced with a parent multi-unit project on linked single properties. */
+export type SyncableSectionType = 'amenities' | 'location' | 'legal' | 'verification' | 'progress';
+
 export interface BuiltInSection {
   id: BuiltInSectionType;
   type: BuiltInSectionType;
   enabled: boolean;
+  /** When true on a single property linked to a multi-unit project, this section stays live-synced with the project. */
+  syncWithProject?: boolean;
 }
 
 /** Free-form block written by the admin (e.g. "Payment Plan"). */
@@ -206,6 +220,8 @@ export interface Listing {
   kind: ListingKind;
   /** Set when this listing is one home inside a multi-unit project. */
   parent?: ParentLink;
+  /** Document id of the linked Owner (/owners/{ownerId}). Resolved at runtime. */
+  ownerId?: string;
   category: ListingCategory;
   publish: PublishState;
   construction: ConstructionState;
@@ -283,7 +299,7 @@ export interface Listing {
 }
 
 export const CATEGORY_LABELS: Record<ListingCategory, string> = {
-  apartment: 'Apartment',
+  apartment: 'Apartment/Flat',
   duplex: 'Duplex',
   penthouse: 'Penthouse',
   house: 'House',
@@ -316,6 +332,15 @@ export const BUILT_IN_SECTION_TYPES: BuiltInSectionType[] = [
   'verification',
   'progress',
   'video',
+];
+
+/** Optional sections that support live project sync when a single property is linked to a multi-unit project. */
+export const SYNCABLE_SECTION_TYPES: readonly SyncableSectionType[] = [
+  'amenities',
+  'location',
+  'legal',
+  'verification',
+  'progress',
 ];
 
 /** Sections switched on for a brand-new listing. The rest can be added from the editor. */

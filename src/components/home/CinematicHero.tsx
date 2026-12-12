@@ -9,7 +9,6 @@ import buttonBgImg from '../../assets/hero-images/button-bg.webp';
 gsap.registerPlugin(ScrollTrigger);
 
 export interface CinematicHeroProps {
-  images?: React.MutableRefObject<HTMLImageElement[]>;
   ready?: boolean;
   onExplore: () => void;
 }

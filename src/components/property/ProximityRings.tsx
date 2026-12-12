@@ -55,7 +55,7 @@ export const ProximityRings: React.FC<{ listing: Listing }> = ({ listing }) => {
             {RINGS.map((m) => (
               <g key={m}>
                 <circle cx={C} cy={C} r={radius(m)} fill="none" stroke="rgba(24,21,18,0.16)" strokeDasharray="2 6" />
-                <text x={C + 4} y={C - radius(m) - 6} fill="#786F63" fontSize="9" fontFamily="JetBrains Mono, monospace" letterSpacing="2">
+                <text x={C + 4} y={C - radius(m) - 6} fill="#786F63" fontSize="9" fontFamily="var(--font-mono-family)" letterSpacing="2">
                   {m} MIN
                 </text>
               </g>

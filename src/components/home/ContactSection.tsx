@@ -60,7 +60,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
     message: '',
   });
   const [touched, setTouched] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((prev) => ({ ...prev, [k]: v }));
@@ -122,35 +122,12 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
             : `General Contact${loc ? ` · ${loc}` : ''}`,
     };
 
-    let syncedToFirestore = false;
     try {
-      syncedToFirestore = await submitInquiry(payload);
+      const ok = await submitInquiry(payload);
+      setStatus(ok ? 'sent' : 'error');
     } catch {
-      syncedToFirestore = false;
+      setStatus('error');
     }
-
-    if (!syncedToFirestore) {
-      try {
-        const existing = localStorage.getItem('jonopod_contact_inquiries');
-        const list = existing ? JSON.parse(existing) : [];
-        localStorage.setItem(
-          'jonopod_contact_inquiries',
-          JSON.stringify([
-            ...(Array.isArray(list) ? list : []),
-            {
-              ...payload,
-              id: `local-${Date.now()}`,
-              status: 'pending',
-              createdAt: new Date().toISOString(),
-            },
-          ])
-        );
-      } catch {
-        // ignore localStorage errors
-      }
-    }
-
-    setStatus('sent');
   };
 
   const err = (msg: string) =>
@@ -469,6 +446,12 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
                     maxLength={2000}
                   />
                 </label>
+
+                {status === 'error' && (
+                  <p lang="bn" role="alert" className="font-bn text-sm text-red-600">
+                    দুঃখিত, বার্তা পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন অথবা সরাসরি ফোনে যোগাযোগ করুন।
+                  </p>
+                )}
 
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#181512]/[0.08]">
                   <button

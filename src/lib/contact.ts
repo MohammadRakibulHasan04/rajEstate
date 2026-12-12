@@ -14,7 +14,7 @@ export function isValidPhone(value: string): boolean {
 }
 
 export function isValidEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
+  return /^[^\s@]+@[^\s@]+\.[^\s@?&=#/]{2,}$/.test(value.trim());
 }
 
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;

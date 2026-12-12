@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Property } from '../types/property';
 import { useAuth } from '../context/AuthContext';
 import { usePublishedListings } from '../lib/listings';
+import { withLinkedUnits, withParent } from '../lib/hierarchy';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../lib/significance';
 import { navigate } from '../lib/router';
 import { X, Bookmark, Trash2 } from 'lucide-react';
@@ -9,35 +9,34 @@ import { X, Bookmark, Trash2 } from 'lucide-react';
 interface SavedPortfolioDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  allProperties: Property[];
-  onSelectProperty: (property: Property) => void;
 }
 
 export const SavedPortfolioDrawer: React.FC<SavedPortfolioDrawerProps> = ({
   isOpen,
   onClose,
-  allProperties,
-  onSelectProperty,
 }) => {
   const { savedPropertyIds, toggleSaveProperty } = useAuth();
   const { listings } = usePublishedListings();
 
-  const savedListings = useMemo(
-    () => listings.filter((l) => savedPropertyIds.includes(l.id) || savedPropertyIds.includes(l.slug)),
-    [listings, savedPropertyIds]
-  );
+  const savedListings = useMemo(() => {
+    const childrenByParent = new Map<string, typeof listings>();
+    for (const l of listings) {
+      if (l.parent?.id) {
+        childrenByParent.set(l.parent.id, [...(childrenByParent.get(l.parent.id) ?? []), l]);
+      }
+    }
+    const resolvedById = new Map(
+      listings.map((l) => [l.id, l.kind === 'project' ? withLinkedUnits(l, childrenByParent.get(l.id) ?? []) : l])
+    );
+    return listings
+      .filter((l) => savedPropertyIds.includes(l.id) || savedPropertyIds.includes(l.slug))
+      .map((l) => {
+        if (l.kind === 'project') return resolvedById.get(l.id) ?? l;
+        return l.parent ? withParent(l, resolvedById.get(l.parent.id)) : l;
+      });
+  }, [listings, savedPropertyIds]);
 
-  const matchedIds = useMemo(
-    () => new Set(savedListings.flatMap((l) => [l.id, l.slug])),
-    [savedListings]
-  );
-
-  const savedLegacyProperties = useMemo(
-    () => allProperties.filter((p) => savedPropertyIds.includes(p.id) && !matchedIds.has(p.id)),
-    [allProperties, savedPropertyIds, matchedIds]
-  );
-
-  const totalCount = savedListings.length + savedLegacyProperties.length;
+  const totalCount = savedListings.length;
 
   if (!isOpen) return null;
 
@@ -131,58 +130,6 @@ export const SavedPortfolioDrawer: React.FC<SavedPortfolioDrawerProps> = ({
                   </div>
                 );
               })}
-
-              {savedLegacyProperties.map((prop) => (
-                <div
-                  key={prop.id}
-                  className="group relative bg-[#ffffff] border border-[#181512]/10 rounded-xl p-3 flex gap-4 hover:border-[#9A6B3B]/50 transition-colors shadow-2xs"
-                >
-                  <div
-                    className="w-24 h-24 rounded-lg overflow-hidden bg-[#EAE3D7] shrink-0 cursor-pointer"
-                    onClick={() => {
-                      onSelectProperty(prop);
-                      onClose();
-                    }}
-                  >
-                    <img
-                      src={prop.heroImage}
-                      alt={prop.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                  </div>
-
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
-                    <div>
-                      <h4
-                        onClick={() => {
-                          onSelectProperty(prop);
-                          onClose();
-                        }}
-                        className="text-sm font-display font-medium text-[#181512] hover:text-[#9A6B3B] truncate cursor-pointer"
-                      >
-                        {prop.title}
-                      </h4>
-                      <div className="text-xs font-mono text-[#855B30] font-medium tabular-nums mt-0.5">
-                        ${(prop.price / 1000000).toFixed(1)}M {prop.currency}
-                      </div>
-                      <div className="text-[11px] font-mono text-[#6E6559] mt-1">
-                        {prop.city}, {prop.country}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-end pt-2">
-                      <button
-                        onClick={() => toggleSaveProperty(prop.id)}
-                        className="p-1 text-[#786F63] hover:text-red-600 transition-colors cursor-pointer"
-                        title="Remove from saved"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
             </>
           )}
         </div>

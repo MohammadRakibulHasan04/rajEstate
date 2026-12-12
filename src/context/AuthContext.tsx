@@ -101,17 +101,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (currentUser) {
         const userRef = fb.doc(fb.db, 'users', currentUser.uid);
-        fb.setDoc(
-          userRef,
-          {
-            uid: currentUser.uid,
-            email: currentUser.email || '',
-            displayName: currentUser.displayName || 'Architectural Patron',
-            role: currentUser.email && ADMIN_EMAILS.includes(currentUser.email) ? 'admin' : 'client',
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        ).catch((err) => {
+        const profile: Record<string, string> = {
+          uid: currentUser.uid,
+          email: (currentUser.email || '').slice(0, 256),
+          displayName: (currentUser.displayName || 'Architectural Patron').trim().slice(0, 128),
+          updatedAt: new Date().toISOString(),
+        };
+        if (currentUser.email && ADMIN_EMAILS.includes(currentUser.email)) {
+          profile.role = 'admin';
+        }
+        fb.setDoc(userRef, profile, { merge: true }).catch((err) => {
           console.warn('User profile sync skipped/non-critical:', err);
         });
       }
@@ -170,9 +169,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const colPath = 'inquiries';
     try {
       const fb = await loadFirebase();
+      const location = inquiryData.location?.trim();
+      const propertySpec = inquiryData.propertySpec?.trim();
+      const source = inquiryData.source?.trim();
       await fb.addDoc(fb.collection(fb.db, colPath), {
-        ...inquiryData,
+        propertyId: inquiryData.propertyId.trim().slice(0, 128),
+        propertyTitle: inquiryData.propertyTitle.trim().slice(0, 240),
         userId: user ? user.uid : 'guest',
+        fullName: inquiryData.fullName.trim().slice(0, 120),
+        email: (inquiryData.email ?? '').trim().slice(0, 256),
+        phone: (inquiryData.phone ?? '').trim().slice(0, 30),
+        tourType: inquiryData.tourType,
+        preferredDate: (inquiryData.preferredDate ?? '').trim(),
+        message: (inquiryData.message ?? '').trim().slice(0, 2000),
+        ...(inquiryData.intent ? { intent: inquiryData.intent } : {}),
+        ...(location ? { location: location.slice(0, 160) } : {}),
+        ...(propertySpec ? { propertySpec: propertySpec.slice(0, 240) } : {}),
+        ...(source ? { source: source.slice(0, 60) } : {}),
         status: 'pending',
         createdAt: new Date().toISOString(),
         serverTimestamp: fb.serverTimestamp(),

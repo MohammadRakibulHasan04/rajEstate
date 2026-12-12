@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowLeft, Bookmark, Check, Pencil, Share2 } from 'lucide-react';
 import { Listing } from '../../types/listing';
 import { Link } from '../../lib/router';
+import { bnLangAttr, hasBangla } from '../../lib/typography';
 import logoImg from '../../assets/logo.webp';
 
 interface PropertyLeftbarProps {
@@ -87,7 +88,14 @@ export const PropertyLeftbar: React.FC<PropertyLeftbarProps> = ({
                   >
                     {String(idx + 1).padStart(2, '0')}
                   </span>
-                  <span className="text-[11px] xl:text-[11.5px] font-mono tracking-[0.18em] uppercase truncate">
+                  <span
+                    lang={bnLangAttr(label)}
+                    className={`${
+                      hasBangla(label)
+                        ? 'text-[13.5px] xl:text-[14px] tracking-normal normal-case'
+                        : 'text-[11px] xl:text-[11.5px] tracking-[0.18em] uppercase'
+                    } font-mono truncate`}
+                  >
                     {label}
                   </span>
                 </div>

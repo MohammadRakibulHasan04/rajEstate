@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 
 /* ------------------------------------------------------------------
@@ -34,7 +34,7 @@ export const EditorSection: React.FC<{
   children: React.ReactNode;
 }> = ({ id, index, title, intro, actions, badge, children }) => (
   <section id={id} className="editor-section panel p-6 md:p-8 scroll-mt-28" aria-labelledby={`${id}-title`}>
-    <header className="flex items-start justify-between gap-4 mb-7">
+    <header className="flex flex-wrap items-start justify-between gap-4 mb-7">
       <div className="flex items-start gap-4 min-w-0">
         {index && (
           <span className="font-mono text-xs text-[#9A6B3B] mt-2 shrink-0" aria-hidden="true">
@@ -49,7 +49,7 @@ export const EditorSection: React.FC<{
           {intro && <p className="mt-1.5 text-sm text-[#5C5346] max-w-2xl leading-relaxed">{intro}</p>}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-1 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5 shrink-0">{actions}</div>}
     </header>
     <div className="space-y-6">{children}</div>
   </section>
@@ -228,49 +228,4 @@ export function Repeater<T>({
       )}
     </div>
   );
-}
-
-/* ── Toasts ────────────────────────────────────────────────────── */
-
-export interface ToastMsg {
-  id: number;
-  text: string;
-  tone: 'ok' | 'error' | 'info';
-}
-
-export function useToasts() {
-  const [toasts, setToasts] = useState<ToastMsg[]>([]);
-  const push = useCallback((text: string, tone: ToastMsg['tone'] = 'ok') => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
-  }, []);
-  const view = (
-    <div className="fixed bottom-6 right-6 z-[200] space-y-2 max-w-sm" role="status" aria-live="polite">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`toast panel-glass rounded-xl px-5 py-3.5 text-sm border font-medium ${
-            t.tone === 'error' ? 'border-red-500/40 text-red-800 bg-[#FEF2F2]/95' : t.tone === 'info' ? 'border-[#181512]/15 text-[#181512]' : 'border-[#9A6B3B]/50 text-[#5C3D1E]'
-          }`}
-        >
-          {t.text}
-        </div>
-      ))}
-    </div>
-  );
-  return { push, view };
-}
-
-/** Readable message from a Firestore error thrown by handleFirestoreError. */
-export function errorText(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  try {
-    const parsed = JSON.parse(raw);
-    const msg: string = parsed.error ?? raw;
-    if (/permission|insufficient/i.test(msg)) return 'Permission denied. Deploy the updated firestore.rules and make sure you are an admin.';
-    return msg;
-  } catch {
-    return raw;
-  }
 }

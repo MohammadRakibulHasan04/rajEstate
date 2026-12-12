@@ -81,8 +81,8 @@ export const InquiryPanel: React.FC<{ listing: Listing; prefill?: string }> = ({
       <div className="max-w-[90rem] mx-auto px-6 md:px-12 lg:px-20 grid lg:grid-cols-12 gap-10 lg:gap-16">
         <div className="lg:col-span-4" data-reveal>
           <div className="eyebrow mb-5">Enquiry</div>
-          <h2 id="inquiry-heading" className="font-display text-3xl md:text-4xl leading-[1.25] text-[#181512]">
-            Request a Visit
+          <h2 id="inquiry-heading" lang="bn" className="font-display text-[1.9rem] sm:text-[2.2rem] md:text-[2.5rem] leading-[1.22] text-[#14110E]">
+            যোগাযোগ
           </h2>
           <p className="mt-5 text-[15px] text-[#4A433B] leading-relaxed">
             Share your details and an advisor will get back to you within one working day.
