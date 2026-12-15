@@ -3,7 +3,10 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 import { useAuth } from '../context/AuthContext';
-import { Link, goBack, restorePendingScroll, useDocumentMeta } from '../lib/router';
+import { Link, goBack, restorePendingScroll } from '../lib/router';
+import { getClientOrigin, usePageSeo } from '../lib/seo';
+import { buildPropertySeo, ROBOTS_NOINDEX } from '../lib/seoSchema';
+import { BRAND } from '../lib/seoContent';
 import { useChildListings, useListingBySlug, useParentListing, usePublishedListings } from '../lib/listings';
 import { useOwnerById, useOwners } from '../lib/owners';
 import { customFacts, displayTitle, listingSpecs } from '../lib/significance';
@@ -135,10 +138,27 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const [prefill, setPrefill] = useState<string>();
   const [copied, setCopied] = useState(false);
 
-  useDocumentMeta(
-    listing ? listing.seo?.title || `${displayTitle(listing)} · ${listing.location.area || listing.location.city} | Jonopod Properties` : 'Property | Jonopod Properties',
-    listing ? listing.seo?.description || listing.summary.replace(/\s+/g, ' ').slice(0, 158) : undefined
-  );
+  const seoMeta = useMemo(() => {
+    const origin = getClientOrigin();
+    if (listing) {
+      return buildPropertySeo(listing, owner, origin);
+    }
+    if (!loading && !(parentId && parentLoading) && !adminChecking) {
+      return {
+        title: `Property Not Found | ${BRAND.name}`,
+        description: 'This property may have been sold or is no longer listed on Jonopod Properties.',
+        canonicalUrl: origin ? `${origin}/property/${slug}` : `/property/${slug}`,
+        ogType: 'website' as const,
+        ogImage: origin ? `${origin}${BRAND.ogImagePath}` : BRAND.ogImagePath,
+        ogImageAlt: BRAND.ogImageAlt,
+        robots: ROBOTS_NOINDEX,
+        jsonLd: null,
+      };
+    }
+    return null;
+  }, [listing, owner, loading, parentId, parentLoading, adminChecking, slug]);
+
+  usePageSeo(seoMeta);
 
   const scrollTo = useCallback((id: string) => {
     const el = document.getElementById(id);

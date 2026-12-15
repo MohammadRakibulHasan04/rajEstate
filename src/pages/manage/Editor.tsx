@@ -55,6 +55,16 @@ import {
   useListingById,
 } from '../../lib/listings';
 import { formatDuplicateSuccessMessage } from '../../lib/listingCopy';
+import type { ListingMap } from '../../types/geo';
+import { isGisMapEnabled } from '../../lib/geo/config';
+import { deriveNearbyFromMap } from '../../lib/geo/mapModel';
+import {
+  deleteListingMapDocs,
+  fetchDraftListingMap,
+  readLocalMapDraft,
+  saveListingMapDocs,
+} from '../../lib/geo/mapStore';
+import { LocationMapField } from '../../components/manage/map/LocationMapField';
 import { useOwners } from '../../lib/owners';
 import {
   applyProjectFloorSpecs,
@@ -191,6 +201,9 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [mapDraft, setMapDraft] = useState<ListingMap | null>(null);
+  const [mapDirty, setMapDirty] = useState(false);
+  const [loadingMap, setLoadingMap] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [creatingUnitId, setCreatingUnitId] = useState<string | null>(null);
@@ -246,6 +259,83 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
   // Existing listing: load once, then accept remote updates only while there are no local edits.
   const loadedKey = useRef<string | null>(id && existing ? `${existing.id}:${existing.updatedAt}` : null);
   const hydratedUnitKey = useRef<string | null>(null);
+  const loadedMapIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isGisMapEnabled()) return;
+    const targetId = existing?.id || id || 'new';
+    if (loadedMapIdRef.current === targetId) return;
+    loadedMapIdRef.current = targetId;
+
+    if (targetId === 'new') {
+      const localDraft = readLocalMapDraft('new');
+      setMapDraft(localDraft);
+      setMapDirty(Boolean(localDraft));
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingMap(true);
+    fetchDraftListingMap(targetId)
+      .then((loaded) => {
+        if (cancelled) return;
+        const localRecovery = readLocalMapDraft(targetId);
+        if (localRecovery && (!loaded || localRecovery.updatedAt > loaded.updatedAt)) {
+          setMapDraft(localRecovery);
+          setMapDirty(true);
+        } else {
+          setMapDraft(loaded);
+          setMapDirty(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMap(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [existing?.id, id]);
+
+  const handleChangeMapDraft = useCallback(
+    (next: ListingMap | null) => {
+      setMapDraft(next);
+      setMapDirty(true);
+      setHasChanges(true);
+      setForm((prev) => {
+        const nextLoc = { ...prev.location };
+        if (next) {
+          nextLoc.geo = next.center;
+        } else {
+          delete nextLoc.geo;
+        }
+        const derivedNearby = next ? deriveNearbyFromMap(next) : prev.nearby;
+        return {
+          ...prev,
+          location: nextLoc,
+          ...(next && derivedNearby.length > 0 ? { nearby: derivedNearby } : {}),
+        };
+      });
+    },
+    []
+  );
+
+  const handleSaveMapDirectly = useCallback(
+    async (next: ListingMap) => {
+      const docId = form.id && !form.id.startsWith('seed-') ? form.id : null;
+      if (!docId) return;
+      await saveListingMapDocs(docId, next, uid || 'admin');
+      const derivedNearby = deriveNearbyFromMap(next);
+      const updatedListing: Listing = {
+        ...form,
+        location: { ...form.location, geo: next.center },
+        ...(derivedNearby.length > 0 ? { nearby: derivedNearby } : {}),
+      };
+      await saveListing(updatedListing, uid || 'admin');
+      setMapDraft(next);
+      setMapDirty(false);
+    },
+    [form, uid]
+  );
+
   useEffect(() => {
     if (!existing) return;
     const key = `${existing.id}:${existing.updatedAt}`;
@@ -714,6 +804,19 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       }
       const savedListing: Listing = { ...candidate, propertyId: finalPropertyId };
       const docId = await saveListing(savedListing, uid || 'admin');
+
+      if (isGisMapEnabled()) {
+        const shouldPersistMap = mapDirty || (mapDraft !== null && (!existingDocId || existingDocId !== docId));
+        if (shouldPersistMap) {
+          if (mapDraft) {
+            await saveListingMapDocs(docId, mapDraft, uid || 'admin');
+          } else if (existingDocId) {
+            await deleteListingMapDocs(docId);
+          }
+          setMapDirty(false);
+        }
+      }
+
       const finalSaved: Listing = { ...savedListing, id: docId, publish };
       setForm((prev) => ({
         ...prev,
@@ -913,10 +1016,22 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               .map((a) => ({ ...a })),
           };
         case 'location':
+          if (isGisMapEnabled() && parentProject.id) {
+            fetchDraftListingMap(parentProject.id).then((parentMap) => {
+              if (parentMap) {
+                setMapDraft(structuredClone(parentMap));
+                setMapDirty(true);
+              }
+            });
+          }
           return {
             ...prev,
             sections: nextSections,
-            location: { ...prev.location, mapEmbedUrl: parentProject.location.mapEmbedUrl?.trim() || '' },
+            location: {
+              ...prev.location,
+              mapEmbedUrl: parentProject.location.mapEmbedUrl?.trim() || '',
+              ...(parentProject.location.geo ? { geo: { ...parentProject.location.geo } } : {}),
+            },
             nearby: parentProject.nearby.filter((p) => p.name.trim()).map((p) => ({ ...p })),
           };
         case 'legal':
@@ -995,18 +1110,11 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             <AmenitiesEditor value={form.amenities} onChange={(amenities) => update('amenities', amenities)} />
           </>
         );
-      case 'location':
-        return (
-          <>
-            {inheritsFromProject && parentProject && (
-              <UnsyncedSectionBar
-                sectionType="location"
-                parentProject={parentProject}
-                onCopyFromProject={() => copySectionFromProject('location')}
-                onBeforeNavigate={confirmLeave}
-              />
-            )}
-            <Field label="Google Maps Embed Link" htmlFor="map-embed" hint="In Google Maps choose Share → Embed a map, and paste the link or the whole <iframe> code.">
+      case 'location': {
+        const gisActive = isGisMapEnabled();
+        const legacyFields = (
+          <div className="space-y-6">
+            <Field label="Google Maps Embed Link (Legacy Fallback)" htmlFor="map-embed" hint="Used only when GIS Map is not configured or switched back to legacy mode.">
               <TextInput
                 id="map-embed"
                 value={form.location.mapEmbedUrl}
@@ -1015,7 +1123,9 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               />
             </Field>
             <div>
-              <span className="mono-label block mb-3">Nearby Places</span>
+              <span className="mono-label block mb-3">
+                Nearby Places {gisActive && mapDraft?.enabled ? '(Auto-synced from GIS Map for SEO & Fallback)' : ''}
+              </span>
               <Repeater
                 idPrefix="nearby"
                 items={form.nearby}
@@ -1053,8 +1163,49 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
                 )}
               />
             </div>
+          </div>
+        );
+
+        return (
+          <>
+            {inheritsFromProject && parentProject && (
+              <UnsyncedSectionBar
+                sectionType="location"
+                parentProject={parentProject}
+                onCopyFromProject={() => copySectionFromProject('location')}
+                onBeforeNavigate={confirmLeave}
+              />
+            )}
+            {gisActive && (
+              <LocationMapField
+                mapDraft={mapDraft}
+                loadingMap={loadingMap}
+                listingId={form.id || undefined}
+                propertyTitle={displayTitle(effective) || form.title || 'Property'}
+                address={form.location.address}
+                cityHint={form.location.city || 'Rajshahi'}
+                existingGeo={form.location.geo}
+                legacyNearby={form.nearby}
+                uid={uid || 'admin'}
+                canSaveDirectly={Boolean(form.id && !form.id.startsWith('seed-'))}
+                onChangeMap={handleChangeMapDraft}
+                onSaveMapDirectly={handleSaveMapDirectly}
+                onToast={toast}
+              />
+            )}
+            {gisActive && mapDraft?.enabled ? (
+              <details className="rounded-xl border border-[#181512]/10 bg-[#FAF6EE]/40 px-4 py-3">
+                <summary className="cursor-pointer text-xs font-mono uppercase tracking-[0.16em] text-[#5C5346] select-none">
+                  Legacy Embed &amp; Text Nearby List (Auto-Synced Backup)
+                </summary>
+                <div className="mt-4">{legacyFields}</div>
+              </details>
+            ) : (
+              legacyFields
+            )}
           </>
         );
+      }
       case 'legal':
         return (
           <>
@@ -2511,7 +2662,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
               <TextInput
                 id="seo-title"
                 value={form.seo?.title}
-                placeholder={`${displayTitle(effective) || 'Title'} · ${form.location.area || 'Dhaka'} | Jonopod Properties`}
+                placeholder={`${displayTitle(effective) || 'Title'} · ${form.location.area || form.location.city || 'Rajshahi'} | Jonopod Properties`}
                 onChange={(title) => updateSeo({ title })}
                 maxLength={70}
               />

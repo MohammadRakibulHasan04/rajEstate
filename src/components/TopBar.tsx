@@ -72,6 +72,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </a>
 
         <nav
+          aria-label="Primary navigation"
           className={`hidden md:flex items-center gap-9 text-[10.5px] font-mono tracking-[0.26em] uppercase transition-colors duration-500 ${scrolled ? 'text-[#4A433B]' : 'text-[#181512]'
             }`}
         >
@@ -92,7 +93,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Link
               to="/manage"
               className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#9A6B3B]/40 bg-[#9A6B3B]/10 text-[10px] font-mono tracking-widest text-[#684724] uppercase hover:bg-[#9A6B3B]/20 transition-colors"
-              title="Open Atelier Studio Admin"
+              title="Open Jonopod Properties Admin"
             >
               <LayoutDashboard className="w-3.5 h-3.5" /> Studio
             </Link>

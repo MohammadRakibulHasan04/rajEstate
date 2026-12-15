@@ -3,17 +3,50 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Jonopod Properties — Architectural Residences, From Blueprint to Reality</title>
-    <meta name="description" content="Jonopod Properties curates architect-designed luxury residences. Follow every home from first blueprint line to golden-hour reality, explore immersive 3D tours, and arrange a private viewing." />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <title>Jonopod Properties — Real Estate in Rajshahi, Bangladesh</title>
+    <meta
+      name="description"
+      content="Explore flats, houses, commercial spaces, and land in Rajshahi, Bangladesh with clear BDT prices, real photos, floor plans, and on-site initial verification."
+    />
+    <meta name="author" content="Jonopod Properties" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#ffffff" />
+
+    <!-- Regional Geo Signals for Rajshahi, Bangladesh -->
+    <meta name="geo.region" content="BD-E" />
+    <meta name="geo.placename" content="Rajshahi, Bangladesh" />
+    <meta name="geo.position" content="24.3745;88.6042" />
+    <meta name="ICBM" content="24.3745, 88.6042" />
+
+    <!-- Icons, Manifest & AI/LLM Discovery -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="alternate" type="text/plain" title="LLMs.txt — Jonopod Properties" href="/llms.txt" />
+
+    <!-- Open Graph -->
     <meta property="og:site_name" content="Jonopod Properties" />
-    <meta property="og:title" content="Jonopod Properties — Architectural Residences, From Blueprint to Reality" />
-    <meta property="og:description" content="Architect-designed luxury residences, immersive 3D tours and private advisory." />
+    <meta property="og:title" content="Jonopod Properties — Real Estate in Rajshahi, Bangladesh" />
+    <meta
+      property="og:description"
+      content="Curated properties across Rajshahi, Bangladesh — clear BDT prices, organized details, authentic visuals, and on-site initial verification."
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="bn_BD" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:alt" content="Jonopod Properties — Real Estate in Rajshahi, Bangladesh" />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Jonopod Properties — Real Estate in Rajshahi, Bangladesh" />
+    <meta
+      name="twitter:description"
+      content="Curated properties across Rajshahi, Bangladesh — clear BDT prices, organized details, authentic visuals, and on-site initial verification."
+    />
+    <meta name="twitter:image:alt" content="Jonopod Properties — Real Estate in Rajshahi, Bangladesh" />
 
     <!-- Critical-path resources: fetched in parallel with the JS bundle so the
          hero (LCP element) can paint the moment React mounts. -->
@@ -31,14 +64,44 @@
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
     <link rel="dns-prefetch" href="https://www.googleapis.com" />
 
-    <script type="application/ld+json">
+    <script id="jonopod-base-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "RealEstateAgent",
-        "name": "Jonopod Properties",
-        "description": "Jonopod Properties curates architect-designed luxury residences — buy, sell, find and deliver homes from blueprint to reality.",
-        "slogan": "Buy with comfort, Be in comfort",
-        "sameAs": ["https://facebook.com"]
+        "@graph": [
+          {
+            "@type": ["RealEstateAgent", "Organization"],
+            "@id": "#organization",
+            "name": "Jonopod Properties",
+            "alternateName": ["জনপদ প্রপার্টিজ", "Jonopod Properties Rajshahi"],
+            "description": "Explore flats, houses, commercial spaces, and land in Rajshahi, Bangladesh with clear BDT prices, real photos, floor plans, and on-site initial verification.",
+            "slogan": "Buy with comfort, Be in comfort",
+            "email": "info@jonopodproperties.com",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Rajshahi",
+              "addressRegion": "Rajshahi Division",
+              "addressCountry": "BD"
+            },
+            "geo": {
+              "@type": "GeoCoordinates",
+              "latitude": 24.3745,
+              "longitude": 88.6042
+            },
+            "areaServed": {
+              "@type": "City",
+              "name": "Rajshahi",
+              "containedInPlace": { "@type": "Country", "name": "Bangladesh" }
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "#website",
+            "name": "Jonopod Properties",
+            "alternateName": "জনপদ প্রপার্টিজ",
+            "inLanguage": ["en", "bn"],
+            "publisher": { "@id": "#organization" }
+          }
+        ]
       }
     </script>
 
@@ -61,10 +124,24 @@
       <div id="boot" aria-hidden="true"><img src="/src/assets/logo-icon.webp" alt="" width="64" height="64" /></div>
     </div>
     <noscript>
-      <main style="font-family: Georgia, serif; max-width: 720px; margin: 64px auto; padding: 0 24px; color: #181512;">
-        <h1>Jonopod Properties — Architectural Residences</h1>
-        <p>Jonopod Properties curates architect-designed luxury residences. Follow every home from first blueprint line to golden-hour reality, explore immersive 3D tours, and arrange a private viewing.</p>
-        <p><a href="/property/the-barakah-residence">The Barakah Residence</a></p>
+      <main style="font-family: Georgia, serif; max-width: 740px; margin: 48px auto; padding: 0 24px; color: #181512; line-height: 1.7;">
+        <h1>Jonopod Properties — Real Estate in Rajshahi, Bangladesh</h1>
+        <p>
+          <strong>Jonopod Properties (জনপদ প্রপার্টিজ)</strong> focuses on Rajshahi and its real estate market, bringing together curated apartments/flats, duplexes, penthouses, houses, commercial spaces, and land with clear information and documented processes.
+        </p>
+        <h2>How We Work</h2>
+        <ul>
+          <li><strong>Exclusively Focused on Rajshahi</strong>: Curated local property opportunities across Rajshahi, Bangladesh.</li>
+          <li><strong>Detailed &amp; Organized Information</strong>: Size, BDT price, floor details, amenities, and nearby schools, hospitals, and markets in one place.</li>
+          <li><strong>Authentic Photos &amp; Visuals</strong>: Real photographs, floor plans, satellite views, and videos before you visit.</li>
+          <li><strong>On-Site Visits &amp; Initial Verification</strong>: Every property is personally listed by our team after on-site visits and preliminary assessments from an engineering perspective.</li>
+        </ul>
+        <p>
+          <a href="/sitemap.xml">Sitemap</a> ·
+          <a href="/llms.txt">LLMs Directory</a> ·
+          <a href="/llms-full.txt">Full Property Catalog</a> ·
+          <a href="mailto:info@jonopodproperties.com">info@jonopodproperties.com</a>
+        </p>
       </main>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

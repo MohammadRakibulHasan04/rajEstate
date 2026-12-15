@@ -104,7 +104,7 @@ export function facingWhy(facing?: string | readonly string[]): string | undefin
   }
   if (hasWest) return 'Strong afternoon sun warms the rooms by evening. Heat-reflective curtains are worth budgeting for.';
   if (hasEast) return 'Morning light fills the rooms early, and the interiors stay cool through the afternoon.';
-  if (hasNorth) return 'Even, glare-free daylight all day, and the coolest orientation through Dhaka summers.';
+  if (hasNorth) return 'Even, glare-free daylight all day, and the coolest orientation through Bangladesh summers.';
   return undefined;
 }
 
@@ -119,7 +119,7 @@ export function floorWhy(floor?: number, total?: number): string | undefined {
 function sizeWhy(sqft: number, beds?: number): string {
   if (!beds) return `${formatNumber(sqftToSqm(sqft))} m² of usable living space.`;
   const per = Math.round(sqft / beds);
-  if (per >= 600) return `About ${formatNumber(per)} sq ft per bedroom, generous by Dhaka standards for a ${beds}-bed home.`;
+  if (per >= 600) return `About ${formatNumber(per)} sq ft per bedroom, generous by local standards for a ${beds}-bed home.`;
   if (per >= 420) return `About ${formatNumber(per)} sq ft per bedroom: comfortable family proportions without wasted space.`;
   return `About ${formatNumber(per)} sq ft per bedroom: a compact, efficient plan that is easy to maintain.`;
 }

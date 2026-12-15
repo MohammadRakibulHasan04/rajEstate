@@ -41,7 +41,15 @@ VITE_FIREBASE_APP_ID=your_app_id
 VITE_FIREBASE_MEASUREMENT_ID=your_measurement_id
 # Optional: set if using a named Firestore database instead of (default)
 VITE_FIREBASE_FIRESTORE_DATABASE_ID=
+
+# Optional GIS Map configuration (automatic 3-tier cascade: Google → MapTiler → OpenFreeMap/Esri)
+VITE_ENABLE_GIS_MAP=true
+# VITE_GOOGLE_MAPS_TILES_KEY=  # Option A (Primary): Google Map Tiles API (crisp 2x Retina Satellite & Roadmap)
+# VITE_MAPTILER_KEY=           # Option B (Fallback 1): MapTiler styles & geocoding
+# ORS_API_KEY=                 # Optional (server-side): OpenRouteService routing proxy
 ```
+
+Set `VITE_ENABLE_GIS_MAP=false` at any time to immediately revert both the public property page and admin editor back to the legacy Proximity Rings & embed view without deleting any saved map data.
 
 Deploy `firestore.rules` to your Firebase project and configure admin access in your project's security rules and auth settings before using `/manage`.
 
@@ -51,6 +59,7 @@ Deploy `firestore.rules` to your Firebase project and configure admin access in 
 | :--- | :--- |
 | `npm run dev` | Start the Vite development server on port `3000` |
 | `npm run lint` | Run TypeScript type checking (`tsc --noEmit`) |
+| `npm run test` | Run unit tests (`vitest run`) |
 | `npm run build` | Build the production bundle to `dist/` |
 | `npm run preview` | Preview the production build locally |
 

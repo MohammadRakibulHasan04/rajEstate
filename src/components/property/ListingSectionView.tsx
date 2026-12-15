@@ -8,7 +8,7 @@ import { isImageUrl } from '../../lib/media';
 import { publicSectionId, SECTION_META } from '../../lib/sections';
 import { bnLangAttr } from '../../lib/typography';
 import { DetailList, PageSection } from './PageSection';
-import { ProximityRings } from './ProximityRings';
+import { LazyMapSection } from '../map/LazyMapSection';
 import { ProjectVideoSection } from './ProjectVideoSection';
 
 interface Props {
@@ -59,7 +59,7 @@ export const ListingSectionView: React.FC<Props> = ({ listing, section }) => {
     case 'location':
       return (
         <PageSection id={id} title={SECTION_META.location.label}>
-          <ProximityRings listing={listing} />
+          <LazyMapSection listing={listing} />
         </PageSection>
       );
 

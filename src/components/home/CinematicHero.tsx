@@ -334,7 +334,7 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
           <img
             ref={fgImgRef}
             src={fgImg}
-            alt="Jonopod luxury architectural residence"
+            alt="Jonopod Properties — residential property in Rajshahi, Bangladesh"
             fetchPriority="high"
             decoding="async"
             width={1678}

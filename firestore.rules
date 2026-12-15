@@ -91,7 +91,44 @@ service cloud.firestore {
         && (!('facts' in d) || (d.facts is list && d.facts.size() <= 100))
         && (!('nearby' in d) || (d.nearby is list && d.nearby.size() <= 60))
         && (!('amenities' in d) || (d.amenities is list && d.amenities.size() <= 100))
-        && (!('verification' in d) || (d.verification is list && d.verification.size() <= 60));
+        && (!('verification' in d) || (d.verification is list && d.verification.size() <= 60))
+        && (!('location' in d) || (
+          d.location is map
+          && (!('geo' in d.location) || d.location.geo == null || isValidLatLng(d.location.geo))
+        ));
+    }
+
+    function isValidLatLng(g) {
+      return g is map
+        && 'lat' in g && 'lng' in g
+        && g.lat is number && g.lng is number
+        && g.lat >= -85.05 && g.lat <= 85.05
+        && g.lng >= -180 && g.lng <= 180;
+    }
+
+    function isValidMapBase(maxFeatures) {
+      let d = incoming();
+      return d.keys().hasAll(['schemaVersion', 'center', 'radiusM', 'view', 'features'])
+        && d.schemaVersion == 1
+        && (!('enabled' in d) || d.enabled is bool)
+        && isValidLatLng(d.center)
+        && (!('footprint' in d) || d.footprint == null || (d.footprint is string && d.footprint.size() <= 20000))
+        && d.radiusM is number && d.radiusM >= 250 && d.radiusM <= 5000
+        && d.view is map
+        && (!('zoom' in d.view) || (d.view.zoom is number && d.view.zoom >= 8 && d.view.zoom <= 21))
+        && (!('basemap' in d.view) || d.view.basemap in ['streets', 'light', 'satellite'])
+        && (!('allowSatelliteToggle' in d.view) || d.view.allowSatelliteToggle is bool)
+        && d.features is list && d.features.size() <= maxFeatures
+        && (!('updatedAt' in d) || (d.updatedAt is string && d.updatedAt.size() <= 40))
+        && (!('updatedBy' in d) || (d.updatedBy is string && d.updatedBy.size() <= 128));
+    }
+
+    function isValidListingMap() {
+      return isValidMapBase(150);
+    }
+
+    function isValidPublicMap() {
+      return isValidMapBase(60);
     }
 
     // Validates admin-managed owner profiles (individuals and real estate companies).
@@ -200,6 +237,24 @@ service cloud.firestore {
       allow list: if resource.data.publish == 'published' || isAdmin();
       allow create: if isAdmin() && isValidId(listingId) && isValidListing(listingId);
       allow update: if isAdmin() && isValidListing(listingId);
+      allow delete: if isAdmin();
+    }
+
+    // Admin-only full GIS map drafts (includes hidden POIs and internal notes).
+    match /listingMaps/{listingId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(listingId) && isValidListingMap();
+      allow delete: if isAdmin();
+    }
+
+    // Public GIS map snapshots (strictly visible features, readable only when listing is published).
+    match /publicMaps/{listingId} {
+      allow get: if isAdmin() || (
+        exists(/databases/$(database)/documents/listings/$(listingId))
+        && get(/databases/$(database)/documents/listings/$(listingId)).data.get('publish', '') == 'published'
+      );
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(listingId) && isValidPublicMap();
       allow delete: if isAdmin();
     }
 

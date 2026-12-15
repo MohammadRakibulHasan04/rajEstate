@@ -1,0 +1,22 @@
+{
+  "name": "Jonopod Properties — Rajshahi Real Estate",
+  "short_name": "Jonopod Properties",
+  "description": "Curated flats, houses, commercial spaces, and land in Rajshahi, Bangladesh with clear BDT prices, authentic visuals, and on-site initial verification.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

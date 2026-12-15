@@ -39,6 +39,7 @@ import {
   deleteInquiry,
 } from '../../lib/listings';
 import { deleteOwner, useOwners } from '../../lib/owners';
+import { SEED_LISTINGS } from '../../data/seedListings';
 import { validateListing } from '../../lib/listingValidation';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../../lib/significance';
 import { displayPropertyId, isValidPropertyId } from '../../lib/propertyId';
@@ -89,6 +90,10 @@ export const ManageDashboard: React.FC = () => {
     return acc + (l.units || []).filter((u) => u.status === 'available').length;
   }, 0);
   const pendingInquiries = inquiries.filter((i) => i.status === 'pending').length;
+  const missingSeedCount = useMemo(
+    () => SEED_LISTINGS.filter((s) => !listings.some((l) => l.slug === s.slug)).length,
+    [listings]
+  );
 
   const childrenByProject = useMemo(() => {
     const map = new Map<string, Listing[]>();
@@ -265,8 +270,13 @@ export const ManageDashboard: React.FC = () => {
   const handleSeed = async () => {
     setSeeding(true);
     try {
-      await seedListings(user?.uid || 'admin');
-      toast('The Barakah Residence and demo project successfully seeded!', 'ok');
+      const { seeded } = await seedListings(user?.uid || 'admin');
+      toast(
+        seeded > 0
+          ? `Seeded ${seeded} Rajshahi seed listing${seeded === 1 ? '' : 's'} (2 projects & 3 units each)!`
+          : 'All Rajshahi seed projects and units are already in Firestore.',
+        'ok'
+      );
     } catch (err) {
       toast(errorText(err), 'error');
     } finally {
@@ -325,7 +335,7 @@ export const ManageDashboard: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {listings.length === 0 && (
+            {!loading && missingSeedCount > 0 && (
               <button
                 type="button"
                 onClick={handleSeed}
@@ -333,7 +343,7 @@ export const ManageDashboard: React.FC = () => {
                 className="btn-quiet"
               >
                 <Database className="w-4 h-4 text-[#9A6B3B]" />
-                <span>{seeding ? 'Seeding...' : 'Seed Initial Residences'}</span>
+                <span>{seeding ? 'Seeding...' : 'Seed Rajshahi Projects'}</span>
               </button>
             )}
 
@@ -496,14 +506,14 @@ export const ManageDashboard: React.FC = () => {
                 <p className="text-sm text-[#6E6559] max-w-sm mx-auto">
                   Try adjusting your search criteria or create a new architectural listing.
                 </p>
-                {listings.length === 0 && (
+                {!loading && missingSeedCount > 0 && (
                   <button
                     type="button"
                     onClick={handleSeed}
                     disabled={seeding}
                     className="btn-gold !py-2.5 !px-5 mt-4"
                   >
-                    Seed The Barakah Residence
+                    Seed Rajshahi Projects (2 Projects · 6 Units)
                   </button>
                 )}
               </div>

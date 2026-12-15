@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useLayoutEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
@@ -10,9 +10,13 @@ import { CinematicHero } from './components/home/CinematicHero';
 import { ManifestoSection } from './components/home/ManifestoSection';
 import { ServicesSection } from './components/home/ServicesSection';
 import { ResidencesShowcase } from './components/home/ResidencesShowcase';
+import { MarketGuideSection } from './components/home/MarketGuideSection';
 import { ContactSection, ContactIntent } from './components/home/ContactSection';
 import { hasIntroPlayed, markIntroPlayed, useFramePreloader } from './lib/frames';
+import { usePublishedListings } from './lib/listings';
 import { usePath, matchRoute, navigate, restorePendingScroll } from './lib/router';
+import { getClientOrigin, usePageSeo } from './lib/seo';
+import { buildHomeSeo } from './lib/seoSchema';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -60,6 +64,13 @@ function AppContent() {
   const mainRef = useRef<HTMLDivElement>(null);
 
   const { progress, loaded } = useFramePreloader();
+  const { listings: publishedListings } = usePublishedListings();
+
+  const homeSeo = useMemo(
+    () => buildHomeSeo(publishedListings, getClientOrigin()),
+    [publishedListings]
+  );
+  usePageSeo(homeSeo);
 
   const handleNavigate = useCallback((sectionId: string) => {
     if (sectionId === 'home') {
@@ -165,7 +176,10 @@ function AppContent() {
         {/* 4. SHOWCASE — residences portfolio collection */}
         <ResidencesShowcase />
 
-        {/* 5. CONTACT & SELLER ONBOARDING DESK */}
+        {/* 5. MARKET GUIDE & FAQ — Rajshahi & Bangladesh property insights */}
+        <MarketGuideSection />
+
+        {/* 6. CONTACT & SELLER ONBOARDING DESK */}
         <ContactSection initialIntent={contactIntent} />
       </main>
 
@@ -192,7 +206,7 @@ export default function App() {
     // Legacy hash compatibility & redirects
     if (window.location.hash === '#/project-1') {
       window.location.hash = '';
-      navigate('/property/the-barakah-residence', { replace: true });
+      navigate('/property/padma-breeze-residences', { replace: true });
     } else if (window.location.hash.startsWith('#/manage')) {
       const target = window.location.hash.slice(1);
       window.location.hash = '';

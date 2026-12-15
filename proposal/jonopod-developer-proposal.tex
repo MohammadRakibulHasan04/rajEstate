@@ -1,0 +1,812 @@
+% !TEX program = xelatex
+% ============================================================================
+% JONOPOD PROPERTIES — DEVELOPER PARTNERSHIP & PROJECT ENLISTMENT PROPOSAL
+% Architectural Light Atelier Edition (A4, XeLaTeX, 6 Executive Pages)
+% ============================================================================
+\documentclass[10pt,a4paper]{article}
+
+% ── Page Geometry ───────────────────────────────────────────────────────────
+\usepackage[
+  a4paper,
+  left=17.5mm,
+  right=17.5mm,
+  top=21.5mm,
+  bottom=17.5mm,
+  headheight=25pt,
+  headsep=6mm,
+  footskip=8.5mm
+]{geometry}
+
+% ── Typography (XeLaTeX + Fontspec) ─────────────────────────────────────────
+\usepackage{fontspec}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.14}
+
+% Primary Body Font: Clean modern architectural sans-serif
+\setmainfont{Segoe UI}[
+  Path           = C:/Windows/Fonts/,
+  Extension      = .ttf,
+  UprightFont    = segoeui,
+  BoldFont       = segoeuib,
+  ItalicFont     = segoeuii,
+  BoldItalicFont = segoeuiz,
+  Scale          = 0.93
+]
+
+% Editorial Display Serif: EB Garamond (mirrors Cormorant Garamond aesthetic)
+\newfontfamily\displayfont{EBGaramond}[
+  Path           = C:/Users/rakib/AppData/Local/Programs/MiKTeX/fonts/opentype/public/ebgaramond/,
+  Extension      = .otf,
+  UprightFont    = *-Regular,
+  BoldFont       = *-SemiBold,
+  ItalicFont     = *-Italic,
+  BoldItalicFont = *-BoldItalic
+]
+
+% Tracked Monospace Label Font
+\newfontfamily\labelfont{Consolas}[
+  Path           = C:/Windows/Fonts/,
+  Extension      = .ttf,
+  UprightFont    = consola,
+  BoldFont       = consolab,
+  Scale          = 0.83
+]
+
+% Authentic Bangla Script Font (for brand name & philosophy)
+\newfontfamily\banglafont{Kalpurush}[
+  Path           = C:/Windows/Fonts/,
+  Extension      = .ttf,
+  UprightFont    = kalpurush,
+  Script         = Bengali,
+  Scale          = 1.04
+]
+
+% ── Core Visual & Layout Packages ───────────────────────────────────────────
+\usepackage[table]{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc,positioning,shapes.geometric,arrows.meta,backgrounds}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable,raster}
+\usepackage{fontawesome5}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage{ragged2e}
+\usepackage[hidelinks]{hyperref}
+
+% ── PDF Metadata ────────────────────────────────────────────────────────────
+\hypersetup{
+  pdftitle    = {Jonopod Properties - Strategic Partnership and Project Enlistment Proposal},
+  pdfauthor   = {Jonopod Properties},
+  pdfsubject  = {Real Estate Developer Partnership and Modern Digital Property Platform Overview},
+  pdfkeywords = {Jonopod Properties, Real Estate, Rajshahi, Bangladesh, Developer Partnership, Verified Listings}
+}
+
+% ── Brand Palette (Grounded in Jonopod Properties Light Atelier System) ─────
+\definecolor{InkDark}{HTML}{181512}       % Deep architectural charcoal ink
+\definecolor{InkBody}{HTML}{342E27}       % Refined warm slate prose
+\definecolor{InkMuted}{HTML}{6E6559}      % Stone gray metadata & captions
+\definecolor{Bronze}{HTML}{9A6B3B}        % Signature burnished bronze
+\definecolor{BronzeDeep}{HTML}{704B24}    % High-contrast deep bronze
+\definecolor{BronzeLight}{HTML}{DFC8A6}   % Sandstone champagne hairline
+\definecolor{IvoryBg}{HTML}{FAF7F2}       % Warm travertine card fill
+\definecolor{StoneBg}{HTML}{F3EDE2}       % Elevated stone highlight
+\definecolor{BorderLine}{HTML}{E3DCCF}    % Subtle card outline
+\definecolor{VerifyGreen}{HTML}{1E6B4B}   % Verified emerald badge ink
+\definecolor{VerifyBg}{HTML}{EEF7F2}      % Soft emerald tint
+
+\color{InkBody}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+% ── Last Page Label Helper (Zero Extra Packages) ────────────────────────────
+\AtEndDocument{\label{doc:lastpage}}
+
+% ── Running Header & Footer (Content Pages) ─────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{BorderLine}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{BorderLine}\leaders\hrule height \footrulewidth\hfill}}
+
+\fancyhead[L]{%
+  \raisebox{-1.5pt}{\includegraphics[height=13.5pt]{assets/jonopod-logo.png}}%
+}
+\fancyhead[R]{%
+  {\labelfont\fontsize{7.4}{9}\selectfont\color{InkMuted}\addfontfeature{LetterSpace=12}DEVELOPER PARTNERSHIP PROPOSAL}%
+}
+\fancyfoot[L]{%
+  {\displayfont\itshape\fontsize{9.5}{11}\selectfont\color{BronzeDeep}Buy with comfort, Be in comfort}%
+  \hspace{6pt}{\color{BorderLine}|}\hspace{6pt}%
+  {\labelfont\fontsize{7.4}{9}\selectfont\color{InkMuted}info@jonopodproperties.com}%
+}
+\fancyfoot[R]{%
+  {\labelfont\fontsize{7.4}{9}\selectfont\color{InkMuted}PAGE \thepage\ OF \pageref{doc:lastpage}}%
+}
+
+% ── Custom Editorial Typography Helpers ─────────────────────────────────────
+\newcommand{\eyebrow}[1]{%
+  \noindent{\color{Bronze}\rule[2.3pt]{20pt}{0.75pt}}\hspace{6.5pt}%
+  {\labelfont\fontsize{7.4}{9}\selectfont\color{Bronze}\addfontfeature{LetterSpace=15}#1}%
+}
+
+\newcommand{\sectionheader}[3]{%
+  \eyebrow{#1}\par\vspace{1pt}%
+  {\displayfont\fontsize{19}{22}\selectfont\color{InkDark}#2\ {\itshape\color{BronzeDeep}#3}}\par%
+  \vspace{1pt}%
+  {\color{BorderLine}\rule{\linewidth}{0.5pt}}\par%
+  \vspace{3.5pt}%
+}
+
+% Clean unhyphenated flush-left helper for compact cards
+\newcommand{\cardalign}{\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000}
+
+% ── Styled tcolorbox Components ─────────────────────────────────────────────
+\newtcolorbox{calloutbox}[1][]{
+  enhanced,
+  colback=IvoryBg,
+  colframe=BorderLine,
+  boxrule=0.5pt,
+  arc=5pt,
+  borderline west={2.6pt}{0pt}{Bronze},
+  left=10pt, right=10pt, top=7pt, bottom=7pt,
+  before upper=\RaggedRight,
+  #1
+}
+
+\newtcolorbox{darkbanner}[1][]{
+  enhanced,
+  colback=InkDark,
+  colframe=Bronze,
+  boxrule=0.8pt,
+  arc=6pt,
+  left=13pt, right=13pt, top=10pt, bottom=10pt,
+  colupper=white,
+  before upper=\RaggedRight,
+  #1
+}
+
+% Feature Card Title Macro (clean architectural header inside tcbraster cards)
+\newcommand{\fcardtitle}[2]{%
+  {\raisebox{-0.5pt}{\color{Bronze}#1}\hspace{5.5pt}%
+   {\displayfont\bfseries\fontsize{11.2}{13}\selectfont\color{InkDark}#2}}\par%
+  \vspace{2pt}{\color{BorderLine}\rule{\linewidth}{0.45pt}}\par\vspace{3pt}%
+}
+
+% Compact List Styling
+\setlist[itemize]{leftmargin=11pt, itemsep=1.5pt, topsep=1.5pt, parsep=0pt}
+\renewcommand{\labelitemi}{\color{Bronze}\tiny\faSquare}
+
+% Table Helpers
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+
+% ============================================================================
+\begin{document}
+% ============================================================================
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 1 — EXECUTIVE COVER PAGE                                           ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\thispagestyle{empty}
+
+% Subtle Architectural Drafting Grid Background (echoing website's ArchitecturalGraphLayer)
+\begin{tikzpicture}[remember picture, overlay]
+  % Top warm travertine accent band
+  \fill[IvoryBg] (current page.north west) rectangle ($(current page.north east)+(0,-84mm)$);
+  \draw[BorderLine, line width=0.6pt] ($(current page.north west)+(0,-84mm)$) -- ($(current page.north east)+(0,-84mm)$);
+
+  % Subtle architectural drafting grid in top-right quadrant
+  \begin{scope}[opacity=0.38]
+    \foreach \x in {116,128,...,204} {
+      \draw[BronzeLight, line width=0.3pt] ($(current page.north west)+(\x mm, -6mm)$) -- ($(current page.north west)+(\x mm, -84mm)$);
+    }
+    \foreach \y in {12,24,...,78} {
+      \draw[BronzeLight, line width=0.3pt] ($(current page.north west)+(116mm, -\y mm)$) -- ($(current page.north east)+(-6mm, -\y mm)$);
+    }
+  \end{scope}
+
+  % Left architectural accent bar
+  \fill[Bronze] (current page.north west) rectangle ($(current page.south west)+(3.2mm,0)$);
+
+  % Subtle decorative corner coordinate lines
+  \draw[Bronze, line width=0.8pt] ($(current page.north east)+(-26mm,-16mm)$) -- ($(current page.north east)+(-14mm,-16mm)$) -- ($(current page.north east)+(-14mm,-28mm)$);
+\end{tikzpicture}
+
+\vspace*{-5mm}
+
+% Top Header Row: Official Logo + Document Tag
+\noindent
+\begin{tabularx}{\linewidth}{@{}l X r@{}}
+  \includegraphics[height=15mm]{assets/jonopod-logo.png} & &
+  \begin{tabular}{@{}r@{}}
+    {\labelfont\fontsize{7.8}{10}\selectfont\color{Bronze}\addfontfeature{LetterSpace=14}PARTNERSHIP PROPOSAL}\\[2pt]
+    {\labelfont\fontsize{7.3}{9.5}\selectfont\color{InkMuted}RAJSHAHI, BANGLADESH \,|\, 2026}
+  \end{tabular}
+\end{tabularx}
+
+\vspace{14mm}
+
+% Cover Hero Block
+\eyebrow{STRATEGIC PROJECT ENLISTMENT OVERVIEW}\par\vspace{5pt}
+{\displayfont\fontsize{32.5}{37}\selectfont\color{InkDark}%
+Elevating Renowned Real Estate\\
+Brands Into a {\itshape\color{BronzeDeep}Fair, Modern}\\
+Digital Ecosystem\par}
+
+\vspace{6pt}
+{\fontsize{10.8}{15.8}\selectfont\color{InkBody}%
+An official partnership overview inviting distinguished real estate developers to enlist their flagship residential, commercial, and land projects on \textbf{Jonopod Properties} ({\banglafont জনপদ প্রপার্টিজ}) — replacing fragmented, opaque brokerage practices with verified architectural presentation, transparent pricing, and high-intent direct buyers.\par}
+
+\vspace{10mm}
+
+% Bilingual Brand Philosophy Statement Card
+\begin{calloutbox}[colback=white, borderline west={3.2pt}{0pt}{Bronze}, top=10.5pt, bottom=10.5pt, left=14pt, right=14pt]
+  {\labelfont\fontsize{7.4}{9}\selectfont\color{Bronze}\addfontfeature{LetterSpace=15}OUR CORE PHILOSOPHY \,·\, TRANSPARENCY \& DOCUMENTED PROCESS}\par\vspace{4.5pt}
+  {\displayfont\itshape\fontsize{13.4}{17.2}\selectfont\color{InkDark}%
+  ``We keep property information, pricing, and every step clear and documented — so neither the developer nor the buyer is ever left in the dark.''}\par\vspace{4pt}
+  {\banglafont\fontsize{10.5}{15}\selectfont\color{InkMuted}%
+  আমরা তথ্য, মূল্য ও প্রক্রিয়া, সবকিছু পরিষ্কার রাখার চেষ্টা করি, যাতে কোনো ধাপে আপনাকে অন্ধকারে থাকতে না হয়।}
+\end{calloutbox}
+
+\vspace{8.5mm}
+
+% 4-Pillar Architectural Snapshot Strip
+\begin{tcbraster}[
+  raster columns=4,
+  raster equal height=rows,
+  raster column skip=3mm,
+  raster row skip=0mm,
+  raster every box/.style={
+    enhanced, colback=IvoryBg, colframe=BorderLine, boxrule=0.5pt, arc=4.5pt,
+    left=7pt, right=7pt, top=8pt, bottom=8pt, before upper=\cardalign
+  }
+]
+  \begin{tcolorbox}
+    {\color{Bronze}\faIcon{map-marker-alt}}\par\vspace{4pt}
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Curated Local Focus}\par\vspace{2.5pt}
+    {\fontsize{7.9}{11}\selectfont\color{InkMuted}Dedicated to Rajshahi real estate with national-grade brand presentation.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faIcon{shield-alt}}\par\vspace{4pt}
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}On-Site Verification}\par\vspace{2.5pt}
+    {\fontsize{7.9}{11}\selectfont\color{InkMuted}Personal site visits and engineering-led checks before every listing.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faLayerGroup}\par\vspace{4pt}
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Multi-Unit System}\par\vspace{2.5pt}
+    {\fontsize{7.9}{11}\selectfont\color{InkMuted}Interactive floor maps, live unit status, and dedicated brand showrooms.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faGlobe}\par\vspace{4pt}
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}SEO \& AI Discovery}\par\vspace{2.5pt}
+    {\fontsize{7.9}{11}\selectfont\color{InkMuted}Indexed for Google, social sharing, and modern AI assistants (ChatGPT, Claude).}
+  \end{tcolorbox}
+\end{tcbraster}
+
+\vfill
+
+% Cover Footer Metadata Strip (Properly structured 3-column minipage bar — no row break bug)
+\begin{tcolorbox}[enhanced, colback=InkDark, colframe=InkDark, arc=5pt, left=13pt, right=13pt, top=10.5pt, bottom=10.5pt]
+  \noindent
+  \begin{minipage}[t]{0.35\linewidth}
+    {\labelfont\fontsize{6.9}{8.5}\selectfont\color{BronzeLight}\addfontfeature{LetterSpace=13}PREPARED FOR}\par\vspace{2.5pt}
+    {\fontsize{9}{11.8}\selectfont\bfseries\color{white}Renowned Real Estate Brands}\par\vspace{1pt}
+    {\fontsize{7.9}{10.5}\selectfont\color{BronzeLight}Leadership, Sales \& Marketing Teams}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.29\linewidth}
+    {\labelfont\fontsize{6.9}{8.5}\selectfont\color{BronzeLight}\addfontfeature{LetterSpace=13}PREPARED BY}\par\vspace{2.5pt}
+    {\fontsize{9}{11.8}\selectfont\bfseries\color{white}Jonopod Properties}\par\vspace{1pt}
+    {\fontsize{7.9}{10.5}\selectfont\color{BronzeLight}\textit{Buy with comfort, Be in comfort}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.32\linewidth}
+    {\labelfont\fontsize{6.9}{8.5}\selectfont\color{BronzeLight}\addfontfeature{LetterSpace=13}DIRECT CONTACT}\par\vspace{2.5pt}
+    {\fontsize{8.8}{11.8}\selectfont\color{white}info@jonopodproperties.com}\par\vspace{1pt}
+    {\fontsize{7.9}{10.5}\selectfont\color{BronzeLight}WhatsApp: +880 1581-974033 \,|\, Rajshahi}
+  \end{minipage}
+\end{tcolorbox}
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 2 — EXECUTIVE OVERVIEW & REPLACING CONVENTIONAL BROKERAGE          ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\newpage
+
+\sectionheader{SECTION 01 · EXECUTIVE OVERVIEW}{Why Forward-Thinking Developers}{Partner With Jonopod}
+
+Today's property buyers — professionals, established families, local investors, and Non-Resident Bangladeshis (NRBs) — no longer begin their search through informal street brokers. They research online, verify developer track records, evaluate floor plans carefully, and expect complete transparency before stepping onto a project site.
+
+Yet across Bangladesh's real estate sector, even renowned developers frequently see their flagship residences diluted by \textbf{fragmented conventional brokerage channels}: middlemen quoting inconsistent prices, unverified social posts lacking spatial clarity, unscreened phone inquiries draining sales executives, and skeptical buyers shaped by past negative broker encounters.
+
+\textbf{Jonopod Properties} ({\banglafont জনপদ প্রপার্টিজ}) was engineered to replace that friction permanently. Focused on building a high-trust digital real estate ecosystem starting in \textbf{Rajshahi}, our platform unites an \textbf{architectural digital showroom} with \textbf{hands-on engineering verification} and a \textbf{fair, documented workflow}. Enlisting your projects preserves your brand prestige, craftsmanship, and price integrity — while connecting you directly with educated, high-intent buyers.
+
+\vspace{3pt}
+\sectionheader{SECTION 02 · INDUSTRY TRANSFORMATION}{Replacing Conventional Brokerage}{With a Fair Digital System}
+
+Conventional brokerage profits from \textit{information asymmetry} — keeping prices, specifications, and unit status opaque so middlemen gatekeep conversations. Jonopod Properties replaces that outdated dynamic with \textit{structured clarity}, safeguarding both the developer's brand equity and the customer's peace of mind.
+
+\vspace{1.5pt}
+\renewcommand{\arraystretch}{1.15}
+{\fontsize{8.2}{10.8}\selectfont
+\begin{tabularx}{\linewidth}{@{}L{30mm} Y Y@{}}
+  \toprule
+  \rowcolor{InkDark}
+  \textcolor{BronzeLight}{\labelfont\bfseries DIMENSION} &
+  \textcolor{white}{\faTimesCircle\hspace{4pt}\textbf{Conventional Brokerage System}} &
+  \textcolor{BronzeLight}{\faCheckCircle\hspace{4pt}\textbf{Jonopod Fair Digital System}} \\
+  \midrule
+
+  \textbf{Pricing \& Fairness} &
+  Informal quoting, hidden price markups, and conflicting figures across brokers that erode developer credibility. &
+  \textbf{Transparent BDT pricing} (Lakh/Crore, per-sq-ft metrics, and unit rate cards) aligned directly with the developer. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Brand Prestige} &
+  Established developers are grouped beside unverified informal sellers with zero institutional storytelling. &
+  \textbf{Dedicated Verified Brand Showroom} (\texttt{/owner/brand}) highlighting logo, legacy, REHAB/license, and full portfolio. \\
+
+  \textbf{Verification \& Trust} &
+  Verbal claims with little documentation; buyers arrive at negotiations guarded and distrustful. &
+  \textbf{On-site engineering visits} and itemized, dated verification badges transparently displayed on every project page. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Visual Presentation} &
+  Compressed WhatsApp photos and scattered PDFs that fail to convey architectural depth or surroundings. &
+  \textbf{Editorial photo lightboxes}, floor plans, satellite views, walkthrough videos, and bilingual English/Bangla context. \\
+
+  \textbf{Multi-Unit Inventory} &
+  Outdated paper sheets; buyers inquire about already-sold flats, creating avoidable frustration and delays. &
+  \textbf{Interactive floor-by-floor building map} showing live \textit{Available / Booked / Sold} units with synced apartment pages. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Lead Quality} &
+  High volume of unscreened, price-shopping calls draining developer sales representatives' bandwidth. &
+  \textbf{Pre-educated, high-intent leads}: buyers review pricing, plans, amenities, and location \textit{before} requesting a visit. \\
+
+  \textbf{Digital \& AI Reach} &
+  Zero search permanence; listings vanish as soon as a Facebook post scrolls down or a broker moves on. &
+  \textbf{Always-on SEO + AI discovery}: Schema.org JSON-LD, Google Image Sitemaps, and live \texttt{llms.txt} feeds. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Accountability} &
+  Informal verbal chains causing attribution confusion and commission disputes between competing agents. &
+  \textbf{Documented, conflict-free workflow} with unique Property IDs (\texttt{JNPxxxxxx}), direct attribution, and clear terms. \\
+  \bottomrule
+\end{tabularx}
+}
+
+\vspace{5pt}
+\begin{calloutbox}[colback=VerifyBg, colframe=VerifyGreen!35, borderline west={3pt}{0pt}{VerifyGreen}, top=6.5pt, bottom=6.5pt]
+  {\color{VerifyGreen}\faBalanceScale}\hspace{6pt}%
+  {\fontsize{8.5}{12}\selectfont\textbf{\color{InkDark}Our Fair-Market Pledge:} Jonopod Properties never inflates a developer's price, never misrepresents approvals or handover timelines, and never obscures the developer's brand identity. Every collaboration operates on clear, documented terms built for long-term mutual reputation.}
+\end{calloutbox}
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 3 — DEVELOPER FACILITIES ACHIEVED (PART I) & SYSTEM ARCHITECTURE   ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\newpage
+
+\sectionheader{SECTION 03 · PARTNER DEVELOPER FACILITIES}{What Renowned Brands Achieve}{on Jonopod Properties}
+
+Unlike generic classifieds portals that reduce a flagship residential tower to a cramped text ad, Jonopod Properties is engineered as an \textbf{architectural showcase and live inventory platform}. Enlisting your projects unlocks eight institutional capabilities — curated and maintained end-to-end by our team with zero technical workload on your staff.
+
+\vspace{4pt}
+\begin{tcbraster}[
+  raster columns=2,
+  raster equal height=rows,
+  raster column skip=3.8mm,
+  raster row skip=3.8mm,
+  raster every box/.style={
+    enhanced, colback=white, colframe=BorderLine, boxrule=0.55pt, arc=5pt,
+    borderline north={1.8pt}{0pt}{BronzeLight},
+    left=9.5pt, right=9.5pt, top=8pt, bottom=8pt,
+    fontupper=\fontsize{8.6}{12.1}\selectfont\color{InkBody},
+    before upper=\RaggedRight
+  }
+]
+  \begin{tcolorbox}
+    \fcardtitle{\faBuilding}{1. Dedicated Verified Brand Showroom}
+    Every partner developer receives an official brand showcase page (\texttt{/owner/your-brand}) crafted to command buyer trust:
+    \begin{itemize}
+      \item Brand logo, full-width architectural banner, company overview, and \textbf{Verified Developer} badge.
+      \item Credibility strip: \textbf{Established Year}, \textbf{Completed Projects}, \textbf{REHAB / Registration No.}, and active projects.
+      \item Direct Phone, WhatsApp, website, and Facebook links alongside a filterable gallery of your enlisted portfolio.
+      \item Clickable brand attribution linked prominently from every project and unit detail page.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faLayerGroup}{2. Interactive Multi-Unit Building Map}
+    Multi-storey developments are presented with true structural hierarchy rather than flat, confusing listings:
+    \begin{itemize}
+      \item Interactive \textbf{floor-by-floor building skeleton} (\texttt{L01} to top floor) showing unit codes, sizes (sq ft), beds, baths, balconies, and orientations (e.g., South-East).
+      \item Live status indicators — \textbf{Available}, \textbf{Booked}, and \textbf{Sold} — paired with instant availability \& bedroom filters.
+      \item Optional individual unit detail pages that \textbf{auto-sync} shared project amenities, location, legal info, verification, and progress.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faCameraRetro}{3. Architectural Visual Storytelling}
+    Your craftsmanship is presented in a serene, distraction-free light-atelier interface tailored for discerning buyers:
+    \begin{itemize}
+      \item High-resolution \textbf{photo gallery lightbox} organized by rooms and elevations — zero social-media clutter.
+      \item Dedicated zoomable overview frames for \textbf{Floor Plans}, \textbf{Satellite Context Views}, and architectural diagrams.
+      \item Integrated \textbf{Project Walkthrough Videos} embedded directly inside the overview so buyers explore spaces remotely.
+      \item Bilingual flow combining crisp English specifications with natural Bangla narrative clarity.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faClipboardCheck}{4. Legal Clarity \& Milestone Tracker}
+    Showcase the governance, compliance, and delivery discipline that distinguish renowned brands from informal builders:
+    \begin{itemize}
+      \item Dedicated \textbf{Legal \& Approvals} section spotlighting Developer Identity, \textbf{Authority / Plan Approval (RDA / RAJUK)}, and \textbf{Land Title} clarity.
+      \item Visual \textbf{Construction Progress Bar} with dated stage milestones and automatic handover countdown.
+      \item Flexible custom editorial blocks for \textbf{Payment Plans}, installment schedules, or special launch offers.
+    \end{itemize}
+  \end{tcolorbox}
+\end{tcbraster}
+
+\vspace{7pt}
+
+% Architectural Hierarchy Diagram (TikZ — calibrated cleanly to 175mm textwidth)
+\begin{tcolorbox}[enhanced, colback=IvoryBg, colframe=BorderLine, boxrule=0.55pt, arc=6pt, left=8pt, right=8pt, top=9pt, bottom=9pt]
+  \centering
+  {\labelfont\fontsize{7.3}{9}\selectfont\color{Bronze}\addfontfeature{LetterSpace=13}PLATFORM ARCHITECTURE · HOW YOUR BRAND \& PROJECTS CONNECT TO BUYERS}\par\vspace{7pt}
+  \begin{tikzpicture}[
+    node distance=4.6mm,
+    box/.style={
+      rectangle, rounded corners=4pt, draw=BronzeLight, fill=white,
+      line width=0.65pt, minimum height=15mm, text width=33.5mm,
+      align=center, inner sep=3.5pt, font=\fontsize{7.8}{10}\selectfont
+    },
+    darkbox/.style={
+      rectangle, rounded corners=4pt, draw=InkDark, fill=InkDark,
+      minimum height=15mm, text width=33.5mm,
+      align=center, inner sep=3.5pt, font=\fontsize{7.8}{10}\selectfont, text=white
+    },
+    arr/.style={-{Stealth[length=4.5pt,width=3.8pt]}, draw=Bronze, line width=0.85pt}
+  ]
+    \node[darkbox] (brand) {
+      {\color{BronzeLight}\faBuilding}\\[2pt]
+      \textbf{Verified Brand Page}\\
+      {\fontsize{6.9}{8.8}\selectfont\color{BronzeLight}\texttt{/owner/your-brand}}
+    };
+    \node[box, right=of brand] (proj) {
+      {\color{Bronze}\faCity}\\[2pt]
+      \textbf{\color{InkDark}Multi-Unit Project}\\
+      {\fontsize{6.9}{8.8}\selectfont\color{InkMuted}Media, Legal, Map \& Progress}
+    };
+    \node[box, right=of proj] (units) {
+      {\color{Bronze}\faThLarge}\\[2pt]
+      \textbf{\color{InkDark}Live Unit Inventory}\\
+      {\fontsize{6.9}{8.8}\selectfont\color{InkMuted}Floor Map + Synced Flats}
+    };
+    \node[box, right=of units, draw=VerifyGreen!50, fill=VerifyBg] (leads) {
+      {\color{VerifyGreen}\faHandshake}\\[2pt]
+      \textbf{\color{InkDark}Qualified Inquiries}\\
+      {\fontsize{6.9}{8.8}\selectfont\color{VerifyGreen}Visit · Video · WhatsApp}
+    };
+
+    \draw[arr] (brand) -- (proj);
+    \draw[arr] (proj) -- (units);
+    \draw[arr] (units) -- (leads);
+  \end{tikzpicture}
+\end{tcolorbox}
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 4 — DEVELOPER FACILITIES (PART II) & CUSTOMER ADVANTAGES           ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\newpage
+
+\eyebrow{SECTION 03 (CONTINUED) · GROWTH, DISCOVERY \& WHITE-GLOVE CURATION}\par\vspace{4pt}
+
+\begin{tcbraster}[
+  raster columns=2,
+  raster equal height=rows,
+  raster column skip=3.8mm,
+  raster row skip=3.5mm,
+  raster every box/.style={
+    enhanced, colback=white, colframe=BorderLine, boxrule=0.55pt, arc=5pt,
+    borderline north={1.8pt}{0pt}{BronzeLight},
+    left=9pt, right=9pt, top=7.5pt, bottom=7.5pt,
+    fontupper=\fontsize{8.5}{11.9}\selectfont\color{InkBody},
+    before upper=\RaggedRight
+  }
+]
+  \begin{tcolorbox}
+    \fcardtitle{\faCompass}{5. Location \& Proximity Intelligence}
+    Location drives long-term property value — we visualize it clearly so buyers appreciate neighborhood convenience immediately:
+    \begin{itemize}
+      \item Interactive \textbf{5 / 10 / 20-minute Proximity Radar} illustrating walking and driving reach to daily essentials.
+      \item Structured proximity index for \textbf{schools, hospitals, mosques, markets, parks, and transit hubs}.
+      \item Integrated \textbf{embedded map view} paired with verified approach-road and locality context.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faPhoneVolume}{6. Multi-Channel High-Intent Leads}
+    Every project page is engineered to turn informed exploration into direct, organized buyer conversations:
+    \begin{itemize}
+      \item Unique copyable \textbf{Property Reference ID} (e.g., \texttt{JNP482915}) for unambiguous buyer-to-sales lookup.
+      \item Sticky contact panel with one-tap \textbf{Phone Call} and pre-filled \textbf{WhatsApp} inquiry referencing the exact project.
+      \item Structured booking panel for \textbf{Site Visits}, \textbf{Live Video Walkthroughs}, and \textbf{Consultations}, with unit-specific prefill.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faSearchPlus}{7. Next-Gen SEO \& AI Search Visibility}
+    Your projects gain lasting digital reach across both conventional search engines and modern AI assistants:
+    \begin{itemize}
+      \item Server-rendered semantic HTML, dynamic \textbf{Schema.org JSON-LD}, Open Graph rich cards, and \textbf{Google Image Sitemaps}.
+      \item Frontier AI-search discoverability via live \texttt{/llms.txt}, \texttt{/llms-full.txt}, and \texttt{/properties.json} feeds welcoming \textbf{Google, Bing, ChatGPT, Claude, and Perplexity}.
+      \item Captures buyers actively asking search engines and AI tools for verified residences and developers in Rajshahi.
+    \end{itemize}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    \fcardtitle{\faAward}{8. Managed White-Glove Curation}
+    Your sales and engineering teams remain focused on building and closing — Jonopod manages the digital lifecycle:
+    \begin{itemize}
+      \item Our team conducts the site visit, organizes visual assets, and writes polished bilingual specifications.
+      \item Every listing passes our internal \textbf{Completeness Quality Score} before publication so presentation stays immaculate.
+      \item Rapid updates whenever unit status changes (\textit{Available} {\scriptsize\color{Bronze}\faArrowRight} \textit{Booked} {\scriptsize\color{Bronze}\faArrowRight} \textit{Sold}) or new milestones complete.
+    \end{itemize}
+  \end{tcolorbox}
+\end{tcbraster}
+
+\vspace{7pt}
+\sectionheader{SECTION 04 · THE CUSTOMER ADVANTAGE}{Why Buyers Choose Jonopod —}{and Convert Faster for You}
+
+High-value property purchases stall when families feel uncertain, misled, or pressured. By providing a dignified, transparent customer journey, Jonopod Properties resolves buyer hesitation \textit{before} they ever contact your sales desk — accelerating trust and improving closing efficiency for partner brands.
+
+\vspace{2pt}
+\begin{tcbraster}[
+  raster columns=3,
+  raster equal height=rows,
+  raster column skip=3.2mm,
+  raster row skip=3mm,
+  raster every box/.style={
+    enhanced, colback=IvoryBg, colframe=BorderLine, boxrule=0.5pt, arc=4.5pt,
+    left=8.5pt, right=8.5pt, top=6.5pt, bottom=6.5pt,
+    fontupper=\fontsize{8.2}{11.4}\selectfont\color{InkBody},
+    before upper=\cardalign
+  }
+]
+  \begin{tcolorbox}
+    {\color{Bronze}\faEye}\hspace{4.5pt}\textbf{\color{InkDark}Clarity Before Visiting}\par\vspace{2.5pt}
+    Buyers review real photos, floor plans, satellite views, room counts, and videos upfront — preventing wasted site trips.
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faIcon{shield-alt}}\hspace{4.5pt}\textbf{\color{InkDark}Verified Peace of Mind}\par\vspace{2.5pt}
+    Itemized on-site verification badges and official developer credentials protect buyers from fraud and build instant confidence.
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faTags}\hspace{4.5pt}\textbf{\color{InkDark}Honest BDT Pricing}\par\vspace{2.5pt}
+    Clear Lakh/Crore pricing, per-sq-ft metrics, and unit tables eliminate hidden broker markups and support fair budgeting.
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faBookmark}\hspace{4.5pt}\textbf{\color{InkDark}Saved Portfolio Drawer}\par\vspace{2.5pt}
+    Buyers bookmark favorite residences into their personal \textit{Saved Portfolio} to review calmly with family decision-makers.
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faVideo}\hspace{4.5pt}\textbf{\color{InkDark}NRB \& Remote Friendly}\par\vspace{2.5pt}
+    Live video walkthrough requests and proximity rings empower out-of-city and overseas Bangladeshi buyers to inspect remotely.
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{Bronze}\faUserCheck}\hspace{4.5pt}\textbf{\color{InkDark}Zero-Pressure Advisory}\par\vspace{2.5pt}
+    No spam calls or aggressive broker tactics — buyers choose when to call, WhatsApp, or book a site visit or consultation.
+  \end{tcolorbox}
+\end{tcbraster}
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 5 — VERIFICATION STANDARD, PARTNERSHIP MODEL & ONBOARDING ROADMAP  ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\newpage
+
+\sectionheader{SECTION 05 · TRUST ARCHITECTURE}{Our 8-Point On-Site Initial}{Verification Standard}
+
+Every property published on Jonopod Properties is personally curated by our team following an on-site visit and preliminary review from an engineering perspective. Rather than displaying a vague ``verified'' stamp, each listing transparently shows the \textbf{specific checks completed}, along with verification dates and concise notes:
+
+\vspace{2pt}
+\begin{tcbraster}[
+  raster columns=2,
+  raster equal height=rows,
+  raster column skip=3.5mm,
+  raster row skip=2mm,
+  raster every box/.style={
+    enhanced, colback=white, colframe=BorderLine, boxrule=0.5pt, arc=4pt,
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    fontupper=\fontsize{8.3}{11.2}\selectfont\color{InkBody},
+    before upper=\RaggedRight
+  }
+]
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}1. Site Visited} {\color{InkMuted}— Physical on-site inspection completed by our team.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}2. Developer / Seller Identity} {\color{InkMuted}— Official corporate identity \& contacts verified.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}3. Ownership Documents} {\color{InkMuted}— Preliminary review of land deed \& title records.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}4. Physical Measurement} {\color{InkMuted}— Floor area, room counts \& layout checked on site.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}5. Authority / Plan Approval} {\color{InkMuted}— Building plan \& RDA / RAJUK approvals reviewed.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}6. Utility \& Tax Clearance} {\color{InkMuted}— Electricity, water, gas \& municipal status checked.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}7. Neighborhood Check} {\color{InkMuted}— Approach road width \& local surroundings verified.}
+  \end{tcolorbox}
+  \begin{tcolorbox}
+    {\color{VerifyGreen}\faCheckCircle}\hspace{5pt}\textbf{\color{InkDark}8. Market Price Alignment} {\color{InkMuted}— Asking price reviewed transparently against local benchmarks.}
+  \end{tcolorbox}
+\end{tcbraster}
+
+\vspace{5.5pt}
+\sectionheader{SECTION 06 · PARTNERSHIP GOVERNANCE}{A Fair, Conflict-Free}{Collaboration Framework}
+
+Our developer collaboration model is designed to uphold the reputation, pricing discipline, and commercial interests of established real estate brands:
+
+\begin{itemize}[itemsep=2.2pt, topsep=1.5pt]
+  \item \textbf{Official Brand Ownership \& Attribution:} Your brand name, logo, registrations, and architectural legacy stay front and center — never overshadowed by third-party agent branding.
+  \item \textbf{Developer-Aligned Pricing Integrity:} All published prices, unit rate schedules, and negotiability tags strictly reflect your approved pricing sheet — zero hidden markups or unauthorized quoting.
+  \item \textbf{Mandatory Draft Sign-Off Before Launch:} Every developer showroom and project page is prepared in private preview first; nothing goes public until your authorized representative approves every detail.
+  \item \textbf{Fair, Transparent Commercial Terms:} Whether structured as a clear digital enlistment partnership or a mutually documented sales-facilitation model, all terms are agreed openly in writing — replacing unpredictable informal brokerage commissions with fair, sustainable value.
+  \item \textbf{All Core Property Categories Supported:} Ready and ongoing \textbf{Apartments/Flats}, \textbf{Multi-Unit Projects}, \textbf{Duplexes \& Penthouses}, \textbf{Houses}, \textbf{Commercial Spaces}, and \textbf{Land / Plots}.
+\end{itemize}
+
+\vspace{5.5pt}
+\sectionheader{SECTION 07 · ONBOARDING ROADMAP}{From Introduction to Live Launch}{in Four Simple Steps}
+
+\vspace{1.5pt}
+% Horizontal 4-Step TikZ Roadmap (Precision-calibrated to 175mm textwidth)
+\noindent
+\begin{tikzpicture}
+  \def\w{36.6mm}
+  \def\gap{4.0mm}
+
+  \node[rectangle, rounded corners=5pt, draw=BorderLine, fill=IvoryBg, line width=0.6pt,
+        text width=\w, minimum height=28.5mm, anchor=north west, inner sep=5.5pt] (s1) at (0,0) {
+    {\labelfont\fontsize{7.4}{9}\selectfont\color{Bronze}STEP 01}\\[2pt]
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Alignment Meeting}\\[2pt]
+    {\fontsize{7.8}{10.6}\selectfont\color{InkBody}\cardalign Select flagship projects, align sales contacts, and agree on fair written terms.}
+  };
+
+  \node[rectangle, rounded corners=5pt, draw=BorderLine, fill=IvoryBg, line width=0.6pt,
+        text width=\w, minimum height=28.5mm, anchor=north west, inner sep=5.5pt] (s2) at ($(s1.north east)+(\gap,0)$) {
+    {\labelfont\fontsize{7.4}{9}\selectfont\color{Bronze}STEP 02}\\[2pt]
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Site Visit \& Assets}\\[2pt]
+    {\fontsize{7.8}{10.6}\selectfont\color{InkBody}\cardalign Our team completes on-site verification and gathers plans, approvals, visuals, and pricing.}
+  };
+
+  \node[rectangle, rounded corners=5pt, draw=BorderLine, fill=IvoryBg, line width=0.6pt,
+        text width=\w, minimum height=28.5mm, anchor=north west, inner sep=5.5pt] (s3) at ($(s2.north east)+(\gap,0)$) {
+    {\labelfont\fontsize{7.4}{9}\selectfont\color{Bronze}STEP 03}\\[2pt]
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Curation \& Sign-Off}\\[2pt]
+    {\fontsize{7.8}{10.6}\selectfont\color{InkBody}\cardalign We build your Verified Brand Profile \& interactive project draft for formal partner review.}
+  };
+
+  \node[rectangle, rounded corners=5pt, draw=Bronze, fill=StoneBg, line width=0.8pt,
+        text width=\w, minimum height=28.5mm, anchor=north west, inner sep=5.5pt] (s4) at ($(s3.north east)+(\gap,0)$) {
+    {\labelfont\fontsize{7.4}{9}\selectfont\color{BronzeDeep}STEP 04}\\[2pt]
+    {\displayfont\bfseries\fontsize{10.5}{12}\selectfont\color{InkDark}Live Launch \& Leads}\\[2pt]
+    {\fontsize{7.8}{10.6}\selectfont\color{InkBody}\cardalign Publish across web, Google \& AI search; receive qualified inquiries and live status updates.}
+  };
+
+  \draw[-{Stealth[length=4pt,width=3.5pt]}, draw=Bronze, line width=0.85pt] (s1.east) -- (s2.west);
+  \draw[-{Stealth[length=4pt,width=3.5pt]}, draw=Bronze, line width=0.85pt] (s2.east) -- (s3.west);
+  \draw[-{Stealth[length=4pt,width=3.5pt]}, draw=Bronze, line width=0.85pt] (s3.east) -- (s4.west);
+\end{tikzpicture}
+
+% ╔══════════════════════════════════════════════════════════════════════════╗
+% ║  PAGE 6 — MUTUAL VALUE SUMMARY, PILOT PROPOSAL & CLOSING INVITATION      ║
+% ╚══════════════════════════════════════════════════════════════════════════╝
+\newpage
+
+\sectionheader{SECTION 08 · MUTUAL VALUE ARCHITECTURE}{A Shared Win for Developers,}{Buyers, and the Market}
+
+Replacing conventional brokerage succeeds only when every stakeholder wins transparently. The matrix below captures the enduring advantage delivered simultaneously to partner developers and property customers:
+
+\vspace{2pt}
+\renewcommand{\arraystretch}{1.20}
+{\fontsize{8.3}{11.2}\selectfont
+\begin{tabularx}{\linewidth}{@{}L{32mm} Y Y@{}}
+  \toprule
+  \rowcolor{IvoryBg}
+  \textbf{\color{BronzeDeep}VALUE PILLAR} &
+  \textbf{\color{InkDark}\faBuilding\hspace{4pt}Advantage for Partner Developers} &
+  \textbf{\color{InkDark}\faUsers\hspace{4pt}Advantage for Property Customers} \\
+  \midrule
+  \textbf{Credibility \& Prestige} &
+  Verified Brand Showroom, REHAB/license display, and editorial presentation separate your brand from informal sellers. &
+  Immediate reassurance knowing the developer, physical site, and approvals underwent documented initial checks. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Sales Speed \& Efficiency} &
+  Sales executives engage pre-informed, serious prospects rather than answering repetitive exploratory inquiries. &
+  Effortless comparison with floor-by-floor availability, orientation, specs, and pricing organized in one place. \\
+
+  \textbf{Market Expansion} &
+  Always-on 24/7 discoverability across Google, social links, and AI search — attracting local and NRB buyers. &
+  Remote families review floor plans, satellite views, nearby schools/hospitals, and request live video tours anywhere. \\
+  \rowcolor{IvoryBg}
+
+  \textbf{Price Integrity} &
+  Eliminates broker price distortion, unauthorized discounting, and reputational damage from middleman chains. &
+  Fair, transparent BDT pricing and per-sq-ft clarity without hidden markups or unexpected commission pressure. \\
+  \bottomrule
+\end{tabularx}
+}
+
+\vspace{7pt}
+
+% Recommended Pilot Launch Dark Architectural Banner
+\begin{darkbanner}
+  \noindent{\labelfont\fontsize{7.3}{9}\selectfont\color{BronzeLight}\addfontfeature{LetterSpace=15}RECOMMENDED NEXT STEP \,·\, LOW-FRICTION PILOT ENLISTMENT}\hfill{\color{BronzeLight}\faStar\ \faStar\ \faStar}\par
+  \vspace{3.5pt}
+  {\displayfont\fontsize{18}{21}\selectfont\color{white}Begin With a Flagship {\itshape\color{BronzeLight}Pilot Showcase}}\par
+  \vspace{4pt}
+  {\fontsize{9}{13}\selectfont\color{IvoryBg}%
+  We invite your organization to start with a simple, zero-disruption pilot: enlist \textbf{1 to 3 of your active or flagship projects} alongside an official \textbf{Verified Developer Brand Profile} on Jonopod Properties. Experience firsthand how our architectural presentation, interactive unit mapping, engineering verification, and qualified direct buyer leads elevate your sales pipeline — before expanding across your entire portfolio.\par}
+  \vspace{5pt}
+  {\labelfont\fontsize{7.4}{9.5}\selectfont\color{BronzeLight}%
+  \faCheck\hspace{4pt}Dedicated Brand Showroom\hspace{11pt}%
+  \faCheck\hspace{4pt}On-Site Verification \& Curation\hspace{11pt}%
+  \faCheck\hspace{4pt}Full Draft Approval Control}
+\end{darkbanner}
+
+\vspace{7pt}
+
+% Executive Invitation & Contact Closing Panel
+\begin{tcolorbox}[enhanced, colback=IvoryBg, colframe=BorderLine, boxrule=0.6pt, arc=6pt, left=13pt, right=13pt, top=10pt, bottom=10pt]
+  \eyebrow{INVITATION TO CONNECT}\par\vspace{3pt}
+  {\displayfont\fontsize{16.5}{19.5}\selectfont\color{InkDark}Let Us Build the Future of Trusted Real Estate {\itshape\color{BronzeDeep}Together}}\par\vspace{3.5pt}
+  {\fontsize{9}{12.8}\selectfont\color{InkBody}%
+  We would be pleased to arrange a brief 20-minute live platform walkthrough at your office or online to demonstrate our interactive multi-unit project showcase, developer brand showroom, and verification workflow tailored to your active developments.\par}
+
+  \vspace{7pt}
+  {\color{BorderLine}\rule{\linewidth}{0.5pt}}\par
+  \vspace{7pt}
+
+  \noindent
+  \begin{minipage}[t]{0.42\linewidth}
+    \vspace{0pt}
+    \includegraphics[height=10.5mm]{assets/jonopod-logo.png}\par\vspace{4pt}
+    {\displayfont\itshape\fontsize{9.8}{12}\selectfont\color{BronzeDeep}Buy with comfort, Be in comfort}\par\vspace{1.5pt}
+    {\banglafont\fontsize{8.8}{11.5}\selectfont\color{InkMuted}জনপদ প্রপার্টিজ \,|\, রাজশাহী, বাংলাদেশ}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.54\linewidth}
+    \vspace{0pt}
+    {\labelfont\fontsize{7.2}{9}\selectfont\color{Bronze}\addfontfeature{LetterSpace=13}PARTNERSHIP \& ENLISTMENT DESK}\par\vspace{4pt}
+    {\fontsize{8.8}{13}\selectfont\color{InkDark}%
+      {\color{Bronze}\faEnvelope}\hspace{6.5pt}\textbf{Email:} \texttt{info@jonopodproperties.com}\par\vspace{1.5pt}
+      {\color{Bronze}\faWhatsapp}\hspace{6.5pt}\textbf{WhatsApp / Phone:} +880 1581-974033\par\vspace{1.5pt}
+      {\color{Bronze}\faIcon{map-marker-alt}}\hspace{7pt}\textbf{Primary Focus:} Rajshahi, Bangladesh
+    }
+  \end{minipage}
+\end{tcolorbox}
+
+\vspace{7pt}
+
+% Clean Sign-Off / Meeting Reference Footer Box (3 balanced minipages — zero row break bug)
+\begin{tcolorbox}[enhanced, colback=white, colframe=BorderLine, boxrule=0.5pt, arc=4.5pt, left=10pt, right=10pt, top=7pt, bottom=7pt]
+  \noindent
+  \begin{minipage}[t]{0.31\linewidth}
+    {\labelfont\fontsize{6.8}{8.5}\selectfont\color{InkMuted}PROPOSED PARTNER BRAND}\par\vspace{10pt}
+    {\color{BorderLine}\rule{\linewidth}{0.5pt}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.31\linewidth}
+    {\labelfont\fontsize{6.8}{8.5}\selectfont\color{InkMuted}REPRESENTATIVE / DESIGNATION}\par\vspace{10pt}
+    {\color{BorderLine}\rule{\linewidth}{0.5pt}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.31\linewidth}
+    {\labelfont\fontsize{6.8}{8.5}\selectfont\color{InkMuted}DATE \& MEETING REFERENCE}\par\vspace{10pt}
+    {\color{BorderLine}\rule{\linewidth}{0.5pt}}
+  \end{minipage}
+\end{tcolorbox}
+
+\end{document}

@@ -25,6 +25,8 @@ import { customFacts, fallbackListingName } from './significance';
 import { fallbackPropertyId, generatePropertyId, isValidPropertyId, normalizePropertyId } from './propertyId';
 import { ensureOwnerPersisted, onOwnerDeleted, seedOwners } from './owners';
 import { prepareDuplicateListing, resolveUniqueCopySlug, withSlugSuffix } from './listingCopy';
+import { isValidLatLng, roundLatLng } from './geo/measure';
+import { copyListingMapDocs, deleteListingMapDocs } from './geo/mapStore';
 
 const COL = 'listings';
 
@@ -216,7 +218,8 @@ export function sanitizeListing(l: Listing): Listing {
     gallery.push({ url, room: ch.kicker?.replace(/^The\s+/i, '') || undefined, caption: ch.titleEn || undefined });
   }
 
-  const { areaBn: _a, ...location } = l.location;
+  const { areaBn: _a, geo: rawGeo, ...location } = l.location;
+  const cleanGeo = isValidLatLng(rawGeo) ? roundLatLng(rawGeo) : undefined;
   const facts: Fact[] = customFacts(l).map((f) => ({ key: f.key, label: f.label.trim(), value: f.value.trim(), tier: 'reference' }));
   const rawSat = l.media.satelliteImage;
   const satelliteImage = rawSat?.url?.trim() ? stripCaption(rawSat) : undefined;
@@ -239,7 +242,13 @@ export function sanitizeListing(l: Listing): Listing {
       negotiable: Boolean(l.price?.negotiable),
       ...(l.price?.label?.trim() ? { label: l.price.label.trim() } : {}),
     },
-    location: { ...location, area: location.area.trim(), city: location.city.trim(), address: location.address.trim() },
+    location: {
+      ...location,
+      area: location.area.trim(),
+      city: location.city.trim(),
+      address: location.address.trim(),
+      ...(cleanGeo ? { geo: cleanGeo } : {}),
+    },
     core: normalizeCore(l.core),
     units: Array.isArray(l.units) ? l.units.map((u) => normalizeUnit(u, l.core?.balconies)) : [],
     facts,
@@ -336,6 +345,7 @@ function persistSessionCache() {
 // Hydrate cache on module load from seeds + sessionStorage
 (() => {
   indexListings(SEED_LISTINGS);
+  rebuildParentIndex(SEED_LISTINGS);
   if (typeof sessionStorage === 'undefined') return;
   try {
     const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
@@ -504,6 +514,7 @@ function ensurePublishedSubscription(urgent = false) {
       } else {
         cache.published = { listings: PUBLISHED_SEEDS, fromSeed: true };
         indexListings(PUBLISHED_SEEDS);
+        rebuildParentIndex(PUBLISHED_SEEDS);
         persistSessionCache();
         notifyPublished({ listings: PUBLISHED_SEEDS, loading: false, fromSeed: true });
       }
@@ -1126,6 +1137,7 @@ export async function deleteListing(id: string) {
         }
 
         await batch.commit();
+        await deleteListingMapDocs(id);
         removeFromCache(id);
         for (const c of unlinkedChildren) {
           upsertInCache(c);
@@ -1134,6 +1146,7 @@ export async function deleteListing(id: string) {
       }
 
       await fb.deleteDoc(targetRef);
+      await deleteListingMapDocs(id);
     }
     removeFromCache(id);
   } catch (err) {
@@ -1257,6 +1270,11 @@ export async function duplicateListing(
       existingTitles,
     });
     const id = await saveListing(prepared.listing, uid);
+    if (l.id) {
+      copyListingMapDocs(l.id, id, uid).catch((err) => {
+        console.warn('Could not copy GIS map for duplicated listing:', err);
+      });
+    }
     const saved = cache.byId.get(id) ?? { ...prepared.listing, id };
     return {
       id,
@@ -1284,19 +1302,34 @@ export async function createUnitListing(project: Listing, unit: Unit, uid: strin
   return saveListing({ ...draft, slug }, uid);
 }
 
-export async function seedListings(uid: string, which: Listing[] = SEED_LISTINGS) {
+export async function seedListings(
+  uid: string,
+  which: Listing[] = SEED_LISTINGS
+): Promise<{ seeded: number; skipped: number }> {
   // Seed owners first so seeded listings link to real Firestore owner document ids.
   const ownerIdMap = await seedOwners(uid);
   // Projects first so apartments can be re-pointed at the real document ids.
   const ordered = [...which].sort((a, b) => Number(!!a.parent) - Number(!!b.parent));
   const idMap = new Map<string, string>();
+  const fb = await loadFirebase();
+  let seeded = 0;
+  let skipped = 0;
   for (const l of ordered) {
-    if (await isSlugTaken(l.slug)) continue;
+    const existingSnap = await fb.getDocs(
+      fb.query(fb.collection(fb.db, COL), fb.where('slug', '==', l.slug), fb.limit(1))
+    );
+    if (!existingSnap.empty) {
+      idMap.set(l.id, existingSnap.docs[0].id);
+      skipped++;
+      continue;
+    }
     const parent = l.parent ? { ...l.parent, id: idMap.get(l.parent.id) ?? l.parent.id } : undefined;
     const ownerId = l.ownerId ? (ownerIdMap.get(l.ownerId) ?? l.ownerId) : undefined;
     const newId = await saveListing({ ...l, id: '', parent, ownerId }, uid);
     idMap.set(l.id, newId);
+    seeded++;
   }
+  return { seeded, skipped };
 }
 
 /* ── Inquiries (admin inbox) ───────────────────────────────────── */

@@ -1,0 +1,252 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[
+  a4paper,
+  left=21mm,
+  right=21mm,
+  top=15mm,
+  bottom=14mm,
+  headheight=24pt,
+  headsep=4.5mm,
+  footskip=7.5mm
+]{geometry}
+
+\usepackage{fontspec}
+\usepackage{microtype}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{ragged2e}
+\usepackage[hidelinks]{hyperref}
+
+\setmainfont{EBGaramond}[
+  Path           = C:/Users/rakib/AppData/Local/Programs/MiKTeX/fonts/opentype/public/ebgaramond/,
+  Extension      = .otf,
+  UprightFont    = *-Regular,
+  BoldFont       = *-SemiBold,
+  ItalicFont     = *-Italic,
+  BoldItalicFont = *-BoldItalic,
+  Scale          = 1.03
+]
+
+\definecolor{ink}{HTML}{1F1B17}
+\definecolor{body}{HTML}{332D27}
+\definecolor{accent}{HTML}{8A5E32}
+\definecolor{muted}{HTML}{6B645B}
+\definecolor{rulecol}{HTML}{DDD5C9}
+\definecolor{tint}{HTML}{FAF7F2}
+
+\color{body}
+\setlength{\parskip}{5.5pt}
+\setlength{\parindent}{0pt}
+
+\setlist[itemize]{leftmargin=15pt, itemsep=3.8pt, topsep=3pt, parsep=0pt}
+\renewcommand{\labelitemi}{\textcolor{accent}{\textbullet}}
+
+\AtEndDocument{\label{doc:lastpage}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulecol}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0.35pt}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{rulecol}\leaders\hrule height \footrulewidth\hfill}}
+
+\fancyhead[L]{{\small\itshape\color{muted}Jonopod Properties, Partner Prospectus}}
+\fancyhead[R]{{\small\itshape\color{muted}Rajshahi, Bangladesh}}
+\fancyfoot[R]{{\small\color{muted}Page \thepage\ of \pageref{doc:lastpage}}}
+
+\fancypagestyle{firstpage}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.35pt}
+  \renewcommand{\footrule}{\hbox to\headwidth{\color{rulecol}\leaders\hrule height \footrulewidth\hfill}}
+  \fancyfoot[R]{{\small\color{muted}Page \thepage\ of \pageref{doc:lastpage}}}
+}
+
+\newcommand{\sectitle}[1]{%
+  \vspace{8pt}%
+  {\fontsize{13.2}{16.5}\selectfont\bfseries\color{accent}#1}\par%
+  \vspace{1.5pt}%
+}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+
+\hypersetup{
+  pdftitle   = {Jonopod Properties - Partner Prospectus (Rajshahi)},
+  pdfauthor  = {Jonopod Properties},
+  pdfsubject = {Real Estate Company Enlistment Prospectus for Rajshahi}
+}
+
+\begin{document}
+
+% ============================================================================
+% PAGE 1 — MASTHEAD, OVERVIEW, PRINCIPLES & PLATFORM CAPABILITIES
+% ============================================================================
+\thispagestyle{firstpage}
+
+% Masthead
+\noindent
+\begin{minipage}[c]{0.46\linewidth}
+  \includegraphics[height=14mm]{assets/jonopod-logo.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.50\linewidth}
+  \raggedleft\small\color{muted}
+  {\bfseries\color{ink}Jonopod Properties}, Rajshahi\\
+  Phone: 01779127520\\
+  WhatsApp: 01581974033\\
+  Email: jonopodproperties@gmail.com
+\end{minipage}
+
+\vspace{4pt}
+{\color{accent}\rule{\linewidth}{0.8pt}}
+\vspace{9pt}
+
+% Document Title Block
+{\fontsize{21}{25}\selectfont\bfseries\color{ink}Jonopod Properties}\par
+\vspace{2pt}
+{\fontsize{11.5}{15}\selectfont\itshape\color{muted}Partner Prospectus for Real Estate Companies in Rajshahi}
+
+\vspace{4pt}
+
+% Section 1: Overview
+\sectitle{Building a Centralized Real Estate System for Rajshahi}
+
+Property transactions in Rajshahi remain largely informal. Listings are scattered across social media, phone calls, and referrals. Prices often vary, reputable projects sit beside unverified ads, and sales teams lose hours on mismatched inquiries.
+
+\textbf{\color{ink}Jonopod Properties} brings clarity and trust to the city's property market. We bring Rajshahi's flats, houses, plots, and commercial spaces together on one organized platform, helping buyers compare real options while giving developers a credible digital home for their brand and inventory.
+
+% Section 2: How We Work
+\sectitle{How We Work With Real Estate Companies}
+
+We keep our partnership standards simple, fair, and respectful of your business:
+
+\begin{itemize}
+  \item \textbf{\color{ink}Dedicated to Rajshahi.} Our focus is solely on one city, tailored to local buyers and developers.
+  \item \textbf{\color{ink}Your name and your price.} Every project is published under your company name at the exact price you set, with no hidden markups.
+  \item \textbf{\color{ink}Clear, honest presentation.} Buyers see real specifications, layouts, and locations upfront, leading to better conversations with your team.
+\end{itemize}
+
+% Section 3: Platform Capabilities
+\sectitle{What Our Website Offers Your Company}
+
+Each enlisted company receives a clean digital presence built for residential and commercial projects:
+
+\begin{itemize}
+  \item \textbf{\color{ink}Dedicated company profile:} A branded page showing your logo, background, office contacts, and all active projects in one place.
+  \item \textbf{\color{ink}Complete project pages:} Pricing in BDT, floor plans, high-resolution photos, overview videos, location context, and nearby schools, hospitals, mosques, and markets.
+  \item \textbf{\color{ink}Personalized discovery and choice} \textcolor{accent}{\textit{(under development)}}\textbf{:} Preference-based browsing so buyers can find properties matching their specific interests and priorities.
+  \item \textbf{\color{ink}Direct buyer contact:} Simple options on every project page to call, message on WhatsApp, or book a site visit or live video walkthrough.
+  \item \textbf{\color{ink}Interactive GIS surroundings view} \textcolor{accent}{\textit{(under development)}}\textbf{:} A radius-based map letting buyers explore nearby amenities and surroundings within a chosen distance to appreciate a project's true location value.
+\end{itemize}
+
+% ============================================================================
+% PAGE 2 — SUPPORT SERVICES, SUMMARY, ONBOARDING & TEAM
+% ============================================================================
+\newpage
+
+% Section 4: Managed Support
+\sectitle{Digital Marketing and Initial Customer Handling}
+
+Joining Jonopod Properties adds no online workload for your staff; we handle listings and initial buyer support:
+
+\vspace{2pt}
+\noindent
+\begin{tabularx}{\linewidth}{@{}Y@{\hspace{10mm}}Y@{}}
+  {\bfseries\color{ink}Listing Preparation and Promotion}\par\vspace{3pt}
+  We organize your photos, floor plans, and videos, write clear descriptions, and publish each listing cleanly. We also promote projects through search and social sharing and keep availability updated.
+  &
+  {\bfseries\color{ink}Initial Inquiries and Visits}\par\vspace{3pt}
+  Our team answers first-level questions on size, pricing, location, and availability, and schedules site visits or video walkthroughs. Only informed, serious buyers are connected to your sales team.
+\end{tabularx}
+
+\vspace{2pt}
+
+% Section 5: Value Summary Table
+\sectitle{Value at a Glance}
+
+\renewcommand{\arraystretch}{1.22}
+{\fontsize{9.8}{13}\selectfont
+\begin{tabularx}{\linewidth}{@{}p{34mm} Y Y@{}}
+  \toprule
+  \textbf{\color{ink}Area} & \textbf{\color{ink}For Real Estate Companies} & \textbf{\color{ink}For Property Buyers} \\
+  \midrule
+  \textbf{\color{ink}Brand \& Pricing} &
+  Official company profile and developer-set pricing with no markups. &
+  Clear, consistent pricing and direct visibility into the developer. \\
+  \textbf{\color{ink}Project Clarity} &
+  Structured showcase of floor plans, photos, videos, and location. &
+  Full layout, surroundings, and details reviewed before visiting. \\
+  \textbf{\color{ink}Sales Efficiency} &
+  Pre-screened, serious buyers passed directly to your sales team. &
+  Helpful guidance and smooth booking for site visits or video calls. \\
+  \textbf{\color{ink}Market Reach} &
+  Steady online visibility across Rajshahi and remote buyers. &
+  One reliable place to compare flats, houses, plots, and commercial space. \\
+  \bottomrule
+\end{tabularx}
+}
+
+\vspace{2pt}
+
+% Section 6: Enlistment Process
+\sectitle{How Your Company Gets Listed}
+
+Getting started is simple; you may begin with one or two active projects to experience the platform firsthand:
+
+\begin{enumerate}[leftmargin=16pt, itemsep=2.6pt, topsep=2pt, parsep=0pt]
+  \item \textbf{\color{ink}Introductory meeting:} A brief walk-through of the platform to select initial projects and agree on written terms.
+  \item \textbf{\color{ink}Sharing project details:} Providing approved pricing, availability, floor plans, photos, and videos to our team.
+  \item \textbf{\color{ink}Review before publishing:} Reviewing your company profile and project pages so every detail meets your standards.
+  \item \textbf{\color{ink}Going live with support:} Publishing your projects with ongoing updates, promotion, and initial inquiry handling.
+\end{enumerate}
+
+% Section 7: Looking Ahead & Team
+\sectitle{Looking Ahead}
+
+Our goal is to build Jonopod Properties into the trusted real estate hub for Rajshahi, where buyers easily find the right property and reputable developers present their work with pride.
+
+\vspace{5pt}
+\noindent
+\fcolorbox{rulecol}{tint}{%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+    \setlength{\parskip}{0pt}%
+    \vspace{5pt}
+    \hspace{10pt}\begin{minipage}{\dimexpr\linewidth-20pt\relax}
+      \setlength{\parskip}{0pt}%
+      \noindent
+      \begin{minipage}[c]{0.64\linewidth}
+        \setlength{\parskip}{0pt}%
+        {\fontsize{11.5}{14}\selectfont\bfseries\color{accent}Our Team}\par\vspace{3pt}
+        {\color{rulecol}\rule{\linewidth}{0.4pt}}\par\vspace{5pt}
+        \renewcommand{\arraystretch}{1.28}%
+        \noindent
+        \begin{tabular}{@{}l@{\hspace{5mm}\color{rulecol}\vrule width 0.45pt\hspace{5mm}}l@{}}
+          \textbf{\color{ink}Md. Asadur Rahman} & {\color{muted}Civil Engineering, RUET} \\
+          \textbf{\color{ink}Md. Rakibul Hasan Rifat} & {\color{muted}CSE, RUET} \\
+          \textbf{\color{ink}Md. Habibur Rahman Anas} & {\color{muted}CME, RUET} \\
+          \textbf{\color{ink}Md. Ashikur Rahman Mridul} & {\color{muted}URP, RUET}
+        \end{tabular}
+      \end{minipage}\hfill
+      \begin{minipage}[c]{0.32\linewidth}
+        \setlength{\parskip}{0pt}%
+        \centering
+        {\small\itshape\color{muted}Explore our platform}\par\vspace{3pt}
+        \href{https://jonopodproperties.vercel.app/}{%
+          {\setlength{\fboxsep}{1.5pt}\fcolorbox{rulecol}{white}{\includegraphics[width=23mm]{assets/qr.png}}}%
+        }\par\vspace{3.5pt}
+        \href{https://jonopodproperties.vercel.app/}{{\small\color{accent}\underline{Visit Jonopod Properties}}}
+      \end{minipage}
+    \end{minipage}
+    \vspace{5pt}
+  \end{minipage}%
+}
+
+\end{document}

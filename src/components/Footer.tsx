@@ -16,7 +16,7 @@ export const Footer: React.FC<FooterProps> = ({ className = '' }) => {
       {/* Full-bleed Footer Background Image */}
       <img
         src={footerImg}
-        alt="Jonopod Properties Architecture"
+        alt="Jonopod Properties — Rajshahi real estate"
         className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover object-[76%_bottom] lg:object-bottom"
         loading="lazy"
         decoding="async"

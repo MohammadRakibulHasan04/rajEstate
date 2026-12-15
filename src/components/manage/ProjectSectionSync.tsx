@@ -244,7 +244,12 @@ const SectionPreviewBody: React.FC<{
     case 'location': {
       const places = parentProject.nearby.filter((p) => p.name.trim());
       const hasMap = isSafeHttpUrl(parentProject.location.mapEmbedUrl);
-      if (!places.length && !hasMap) {
+      const hasGisPin = Boolean(
+        parentProject.location.geo &&
+          Number.isFinite(parentProject.location.geo.lat) &&
+          Number.isFinite(parentProject.location.geo.lng)
+      );
+      if (!places.length && !hasMap && !hasGisPin) {
         return (
           <EmptyProjectNote
             what="map or nearby places"
@@ -254,6 +259,20 @@ const SectionPreviewBody: React.FC<{
       }
       return (
         <div className="space-y-4">
+          {hasGisPin && parentProject.location.geo && (
+            <div className="rounded-xl border border-emerald-700/20 bg-emerald-500/[0.06] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MapPin className="w-4 h-4 text-emerald-700 shrink-0" />
+                <div className="min-w-0">
+                  <span className="mono-label !text-[9.5px] block text-emerald-800">Interactive GIS Map Synced</span>
+                  <span className="block text-xs font-mono text-[#3D362E] truncate mt-0.5">
+                    Pin: {parentProject.location.geo.lat.toFixed(5)}, {parentProject.location.geo.lng.toFixed(5)}
+                  </span>
+                </div>
+              </div>
+              <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+            </div>
+          )}
           <div className="rounded-xl border border-[#181512]/[0.08] bg-white/90 px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <MapPin className="w-4 h-4 text-[#9A6B3B] shrink-0" />

@@ -357,6 +357,13 @@ export function prepareDuplicateListing(source: Listing, options: PrepareDuplica
       city: (rawLoc.city || '').trim(),
       address: (rawLoc.address || '').trim(),
       ...(mapEmbedUrl ? { mapEmbedUrl } : {}),
+      ...(rawLoc.geo &&
+      typeof rawLoc.geo.lat === 'number' &&
+      typeof rawLoc.geo.lng === 'number' &&
+      Number.isFinite(rawLoc.geo.lat) &&
+      Number.isFinite(rawLoc.geo.lng)
+        ? { geo: { lat: rawLoc.geo.lat, lng: rawLoc.geo.lng } }
+        : {}),
     },
     price: {
       amount,

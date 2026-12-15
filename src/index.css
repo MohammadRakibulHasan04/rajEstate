@@ -985,3 +985,177 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(154, 107, 59, 0.6);
 }
+
+/* ------------------------------------------------------------------
+   GIS MAP MARKERS, BEACON & MAPLIBRE THEME OVERRIDES
+------------------------------------------------------------------- */
+.gis-property-beacon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  z-index: 40;
+}
+
+.gis-property-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 9999px;
+  background: rgba(154, 107, 59, 0.28);
+  animation: gis-pulse-ring 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+@keyframes gis-pulse-ring {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.gis-property-core {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #9A6B3B 0%, #6E4924 100%);
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 8px 20px -4px rgba(24, 21, 18, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gis-property-tag {
+  position: absolute;
+  top: calc(100% + 4px);
+  white-space: nowrap;
+  background: rgba(24, 21, 18, 0.9);
+  color: #FAF6EE;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 3px 10px rgba(24, 21, 18, 0.24);
+  pointer-events: none;
+}
+
+.gis-poi-pin {
+  --pin-color: #9A6B3B;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.gis-poi-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--pin-color);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(24, 21, 18, 0.32);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.gis-poi-pin:hover .gis-poi-dot,
+.gis-poi-pin[data-hovered='true'] .gis-poi-dot,
+.gis-poi-pin[data-selected='true'] .gis-poi-dot {
+  transform: scale(1.35);
+  box-shadow: 0 0 0 4px rgba(154, 107, 59, 0.26), 0 6px 14px rgba(24, 21, 18, 0.35);
+}
+
+.gis-poi-pin[data-hidden='true'] .gis-poi-dot {
+  opacity: 0.48;
+  border-style: dashed;
+}
+
+.gis-poi-chip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 126px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(255, 255, 255, 0.94);
+  color: #181512;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  padding: 2px 5.5px;
+  border-radius: 6px;
+  border: 1px solid rgba(24, 21, 18, 0.14);
+  box-shadow: 0 3px 10px -2px rgba(24, 21, 18, 0.2);
+  transition: opacity 150ms ease, transform 150ms ease, max-width 150ms ease;
+}
+
+.gis-poi-pin[data-always-label='true'] .gis-poi-chip {
+  opacity: 0.94;
+  transform: translateX(-50%) translateY(0);
+}
+
+.gis-poi-pin:hover .gis-poi-chip,
+.gis-poi-pin:focus-visible .gis-poi-chip,
+.gis-poi-pin[data-hovered='true'] .gis-poi-chip,
+.gis-poi-pin[data-selected='true'] .gis-poi-chip {
+  opacity: 1;
+  max-width: 210px;
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.gis-poi-pin[data-selected='true'] .gis-poi-chip {
+  background: #181512;
+  color: #FAF6EE;
+  border-color: rgba(154, 107, 59, 0.55);
+}
+
+.maplibregl-ctrl-scale {
+  border-color: rgba(24, 21, 18, 0.45) !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #181512 !important;
+  font-family: var(--font-mono-family) !important;
+  font-size: 10px !important;
+  border-radius: 4px !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gis-property-pulse {
+    animation: none;
+  }
+}

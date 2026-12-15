@@ -9,20 +9,32 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@googlemaps/polyline-codec": "^1.0.28",
     "@tailwindcss/vite": "^4.3.3",
+    "@turf/bbox": "^7.5.1",
+    "@turf/boolean-point-in-polygon": "^7.5.1",
+    "@turf/circle": "^7.5.1",
+    "@turf/distance": "^7.5.1",
+    "@turf/helpers": "^7.5.1",
+    "@turf/simplify": "^7.5.1",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^12.19.0",
     "gsap": "^3.15.0",
+    "jose": "^6.3.1",
     "lucide-react": "^0.546.0",
+    "maplibre-gl": "^6.22.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "terra-draw": "^1.40.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0",
     "three": "^0.186.1",
     "vite": "^8.3.0"
   },
@@ -36,6 +48,7 @@
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

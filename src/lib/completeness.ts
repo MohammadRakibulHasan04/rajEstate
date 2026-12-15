@@ -59,7 +59,12 @@ export function scoreListing(l: Listing): { score: number; tips: ScoreTip[] } {
     tips.push({ label: '3+ amenities', done: l.amenities.filter((a) => a.label.trim()).length >= 3, weight: 7, target: 'section-amenities' });
   }
   if (isSectionEnabled(l, 'location')) {
-    tips.push({ label: '3+ nearby places', done: l.nearby.length >= 3, weight: 6, target: 'section-location' });
+    tips.push({
+      label: 'Map pin or 3+ nearby places',
+      done: l.nearby.length >= 3 || Boolean(l.location.geo && Number.isFinite(l.location.geo.lat)),
+      weight: 6,
+      target: 'section-location',
+    });
   }
   if (isSectionEnabled(l, 'legal')) {
     tips.push({

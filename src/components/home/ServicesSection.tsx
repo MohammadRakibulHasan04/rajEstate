@@ -40,7 +40,7 @@ const SERVICES: ServiceItem[] = [
     description:
       'Our focus is entirely on Rajshahi and its real estate market. We bring together a curated collection of properties from across the city, helping you explore local opportunities and find the right property with ease.',
     image: serviceImg1,
-    imageAlt: 'Modern two-storey architectural residence model',
+    imageAlt: 'Curated residential properties across Rajshahi, Bangladesh',
     Icon: MapPin,
   },
   {
@@ -52,7 +52,7 @@ const SERVICES: ServiceItem[] = [
     description:
       'From size, price, and floor details to nearby schools, hospitals, and markets, we bring all essential property information together for informed decisions.',
     image: serviceImg2,
-    imageAlt: 'Isometric architectural residence with courtyard and sunlit rooms',
+    imageAlt: 'Organized property size, BDT price, floor details, and nearby landmarks',
     Icon: FileText,
   },
   {
@@ -64,7 +64,7 @@ const SERVICES: ServiceItem[] = [
     description:
       'Explore properties before visiting through real photographs, floor plans, satellite views, and videos, giving you a clearer picture of what to expect.',
     image: serviceImg3,
-    imageAlt: 'Open structural cutaway architectural model showing interior layout',
+    imageAlt: 'Authentic property photographs, floor plans, satellite views, and videos',
     Icon: Camera,
   },
   {
@@ -76,7 +76,7 @@ const SERVICES: ServiceItem[] = [
     description:
       'Every property is personally listed by our team. We conduct on-site visits and preliminary assessments from an engineering perspective before publishing a listing.',
     image: serviceImg4,
-    imageAlt: 'Finished landscaped courtyard and residential garden diorama',
+    imageAlt: 'On-site property visits and preliminary engineering verification by Jonopod Properties',
     Icon: ShieldCheck,
   },
 ];

@@ -245,6 +245,8 @@ export interface Listing {
     city: string;
     address: string;
     mapEmbedUrl?: string;
+    /** Optional canonical WGS84 property coordinates (synced with GIS Map Studio). */
+    geo?: { lat: number; lng: number };
   };
 
   price: {

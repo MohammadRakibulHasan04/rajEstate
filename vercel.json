@@ -14,15 +14,21 @@
       ]
     },
     {
-      "source": "/(favicon.png|apple-touch-icon.png|og-image.webp)",
+      "source": "/(favicon.png|apple-touch-icon.png|og-image.webp|manifest.webmanifest)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" }
       ]
     },
     {
-      "source": "/(robots.txt|sitemap.xml)",
+      "source": "/(robots.txt|sitemap.xml|llms.txt|llms-full.txt|properties.json)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=3600" }
+        { "key": "Cache-Control", "value": "public, s-maxage=300, stale-while-revalidate=3600" }
+      ]
+    },
+    {
+      "source": "/manage(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }
       ]
     },
     {
@@ -35,7 +41,49 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|listings/|robots\\.txt|sitemap\\.xml|favicon\\.png|apple-touch-icon\\.png|og-image\\.webp).*)",
+      "source": "/robots.txt",
+      "destination": "/api/robots"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/llms"
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "/api/llms?full=1"
+    },
+    {
+      "source": "/properties.json",
+      "destination": "/api/properties"
+    },
+    {
+      "source": "/property/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(googlebot|google-inspectiontool|google-extended|googleother|adsbot-google|storebot-google|bingbot|bingpreview|msnbot|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-searchbot|claude-user|claude-web|anthropic-ai|perplexitybot|perplexity-user|applebot|duckduckbot|duckassistbot|slurp|yandex|baiduspider|facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|telegrambot|discordbot|slackbot|pinterest|embedly|meta-externalagent|meta-externalfetcher|meta-webindexer|youbot|cohere-ai|amazonbot|mistralai-user|petalbot|bytespider).*"
+        }
+      ],
+      "destination": "/api/render?type=property&slug=:slug"
+    },
+    {
+      "source": "/owner/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(googlebot|google-inspectiontool|google-extended|googleother|adsbot-google|storebot-google|bingbot|bingpreview|msnbot|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-searchbot|claude-user|claude-web|anthropic-ai|perplexitybot|perplexity-user|applebot|duckduckbot|duckassistbot|slurp|yandex|baiduspider|facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|telegrambot|discordbot|slackbot|pinterest|embedly|meta-externalagent|meta-externalfetcher|meta-webindexer|youbot|cohere-ai|amazonbot|mistralai-user|petalbot|bytespider).*"
+        }
+      ],
+      "destination": "/api/render?type=owner&slug=:slug"
+    },
+    {
+      "source": "/((?!api/|assets/|listings/|robots\\.txt|sitemap\\.xml|llms\\.txt|llms-full\\.txt|properties\\.json|manifest\\.webmanifest|favicon\\.png|apple-touch-icon\\.png|og-image\\.webp).*)",
       "destination": "/index.html"
     }
   ]

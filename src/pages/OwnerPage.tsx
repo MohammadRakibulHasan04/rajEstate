@@ -21,7 +21,10 @@ import {
   Share2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { goBack, Link, restorePendingScroll, useDocumentMeta } from '../lib/router';
+import { goBack, Link, restorePendingScroll } from '../lib/router';
+import { getClientOrigin, usePageSeo } from '../lib/seo';
+import { buildOwnerSeo, ROBOTS_NOINDEX } from '../lib/seoSchema';
+import { BRAND } from '../lib/seoContent';
 import { useOwnerBySlug } from '../lib/owners';
 import { useAllListings, usePublishedListings } from '../lib/listings';
 import { resolveOwnerListings } from '../lib/hierarchy';
@@ -81,15 +84,27 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
 
   const showFilterBar = ownerListings.length > 1 && (categories.length > 1 || (hasProjects && ownerListings.some((l) => l.kind === 'single')));
 
-  useDocumentMeta(
-    owner
-      ? `${owner.name} | Jonopod Properties`
-      : 'Owner Profile | Jonopod Properties',
-    owner
-      ? owner.bio?.replace(/\s+/g, ' ').slice(0, 158) ||
-        `Explore properties listed by ${owner.name} on Jonopod Properties.`
-      : undefined
-  );
+  const seoMeta = useMemo(() => {
+    const origin = getClientOrigin();
+    if (owner) {
+      return buildOwnerSeo(owner, ownerListings, origin);
+    }
+    if (!ownerLoading) {
+      return {
+        title: `Owner Profile Not Found | ${BRAND.name}`,
+        description: 'This owner or real estate company profile may have been updated or removed.',
+        canonicalUrl: origin ? `${origin}/owner/${slug}` : `/owner/${slug}`,
+        ogType: 'website' as const,
+        ogImage: origin ? `${origin}${BRAND.ogImagePath}` : BRAND.ogImagePath,
+        ogImageAlt: BRAND.ogImageAlt,
+        robots: ROBOTS_NOINDEX,
+        jsonLd: null,
+      };
+    }
+    return null;
+  }, [owner, ownerListings, ownerLoading, slug]);
+
+  usePageSeo(seoMeta);
 
   const handleShare = async () => {
     const url = window.location.href;

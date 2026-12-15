@@ -124,7 +124,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   const locationText =
     [listing.location.area, listing.location.city].filter(Boolean).join(', ') ||
     listing.location.address ||
-    'Dhaka';
+    'Rajshahi, Bangladesh';
 
   const { bedsLabel, bathsLabel, balconyLabel, landLabel, floorsLabel, unitsLabel, sqftLabel } = useMemo(
     () => getCardMetrics(listing),
@@ -164,7 +164,11 @@ export const ListingCard: React.FC<ListingCardProps> = ({
             <img
               data-card-img
               src={heroUrl}
-              alt={listing.media.hero?.caption || listing.title || priceTitle}
+              alt={
+                listing.media.hero?.caption?.trim()
+                  ? `${listing.media.hero.caption.trim()} — ${listing.title || propertyTypeLabel} in ${locationText}`
+                  : `${listing.title || propertyTypeLabel} in ${locationText} (${priceTitle})`
+              }
               loading="lazy"
               decoding="async"
               className="w-full h-full object-cover object-center transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"

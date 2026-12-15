@@ -120,7 +120,11 @@ export function hasOwnSyncableSectionContent(l: Listing, type: SyncableSectionTy
     case 'amenities':
       return l.amenities.some((a) => a.label.trim());
     case 'location':
-      return l.nearby.some((p) => p.name.trim()) || Boolean(l.location.mapEmbedUrl?.trim());
+      return (
+        l.nearby.some((p) => p.name.trim()) ||
+        Boolean(l.location.mapEmbedUrl?.trim()) ||
+        Boolean(l.location.geo && Number.isFinite(l.location.geo.lat) && Number.isFinite(l.location.geo.lng))
+      );
     case 'legal':
       return Boolean(l.trust.developer?.trim() || l.trust.rajukApproval?.trim() || l.trust.landTitle?.trim());
     case 'verification':
@@ -154,7 +158,11 @@ export function sectionHasContent(l: Listing, s: ListingSection): boolean {
     case 'amenities':
       return l.amenities.some((a) => a.label.trim());
     case 'location':
-      return l.nearby.some((p) => p.name.trim()) || isSafeHttpUrl(l.location.mapEmbedUrl);
+      return (
+        l.nearby.some((p) => p.name.trim()) ||
+        isSafeHttpUrl(l.location.mapEmbedUrl) ||
+        Boolean(l.location.geo && Number.isFinite(l.location.geo.lat) && Number.isFinite(l.location.geo.lng))
+      );
     case 'legal':
       return !!(l.trust.developer?.trim() || l.trust.rajukApproval?.trim() || l.trust.landTitle?.trim());
     case 'verification':

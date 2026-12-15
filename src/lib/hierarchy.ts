@@ -282,6 +282,7 @@ export function withParent(child: Listing, parent: Listing | null | undefined): 
       city: pick(child.location.city, parent.location.city) || '',
       address: pick(child.location.address, parent.location.address) || '',
       mapEmbedUrl: syncLocation ? parent.location.mapEmbedUrl : child.location.mapEmbedUrl,
+      geo: syncLocation ? parent.location.geo : child.location.geo,
     },
     trust: {
       developer: syncLegal ? parent.trust.developer : child.trust.developer,
