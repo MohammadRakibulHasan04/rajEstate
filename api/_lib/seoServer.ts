@@ -77,6 +77,18 @@ export function buildSitemapXml(origin: string, listings: Listing[], owners: Own
     ].join('\n')
   );
 
+  // Dedicated properties listing catalog
+  entries.push(
+    [
+      '  <url>',
+      `    <loc>${escapeXml(`${base}/properties`)}</loc>`,
+      `    <lastmod>${today}</lastmod>`,
+      '    <changefreq>daily</changefreq>',
+      '    <priority>0.95</priority>',
+      '  </url>',
+    ].join('\n')
+  );
+
   // Published properties
   for (const listing of listings) {
     if (!listing.slug) continue;

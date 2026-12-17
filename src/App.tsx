@@ -23,6 +23,7 @@ gsap.registerPlugin(ScrollTrigger);
 // Route- and interaction-level code splitting: these chunks are only fetched
 // when the user actually navigates to them / opens them, keeping the landing
 // page's critical JavaScript small.
+const PropertiesPage = lazy(() => import('./pages/PropertiesPage').then((m) => ({ default: m.PropertiesPage })));
 const PropertyPage = lazy(() => import('./pages/PropertyPage').then((m) => ({ default: m.PropertyPage })));
 const OwnerPage = lazy(() => import('./pages/OwnerPage').then((m) => ({ default: m.OwnerPage })));
 const ManagePage = lazy(() => import('./pages/ManagePage').then((m) => ({ default: m.ManagePage })));
@@ -34,6 +35,7 @@ const SavedPortfolioDrawer = lazy(() =>
 function prefetchRouteChunks() {
   const schedule = () => {
     const run = () => {
+      void import('./pages/PropertiesPage');
       void import('./pages/PropertyPage');
       void import('./pages/OwnerPage');
     };
@@ -211,6 +213,10 @@ export default function App() {
       const target = window.location.hash.slice(1);
       window.location.hash = '';
       navigate(target, { replace: true });
+    } else if (window.location.hash.startsWith('#/properties')) {
+      const target = window.location.hash.slice(1);
+      window.location.hash = '';
+      navigate(target, { replace: true });
     } else if (window.location.hash.startsWith('#/property/')) {
       const target = window.location.hash.slice(1);
       window.location.hash = '';
@@ -224,10 +230,11 @@ export default function App() {
 
   const propertyMatch = matchRoute('/property/:slug', path);
   const ownerMatch = matchRoute('/owner/:slug', path);
+  const isProperties = path === '/properties' || path === '/properties/';
   const isManage = path === '/manage' || path.startsWith('/manage/');
 
   useEffect(() => {
-    if (!isManage && !propertyMatch?.slug && !ownerMatch?.slug) prefetchRouteChunks();
+    if (!isManage && !isProperties && !propertyMatch?.slug && !ownerMatch?.slug) prefetchRouteChunks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -236,6 +243,8 @@ export default function App() {
       <Suspense fallback={<RouteFallback />}>
         {isManage ? (
           <ManagePage />
+        ) : isProperties ? (
+          <PropertiesPage />
         ) : propertyMatch?.slug ? (
           <PropertyPage slug={propertyMatch.slug} />
         ) : ownerMatch?.slug ? (

@@ -26,6 +26,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener(
     'scroll',
     () => {
+      currentRouteKey = routeKey();
       scrollPositions.set(currentRouteKey, window.scrollY);
     },
     { passive: true }
@@ -72,6 +73,7 @@ export function usePath(): string {
 export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boolean } = {}) {
   if (to === window.location.pathname + window.location.search + window.location.hash) return;
   // Save current scroll before leaving
+  currentRouteKey = routeKey();
   scrollPositions.set(currentRouteKey, window.scrollY);
 
   if (opts.replace) {
@@ -106,11 +108,25 @@ export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boo
 }
 
 /**
+ * Updates the current URL's query string in-place without resetting scroll or
+ * triggering a full route navigation, while keeping scroll-memory keyed cleanly.
+ */
+export function replaceSearch(nextSearch: string) {
+  if (typeof window === 'undefined') return;
+  const normalized = nextSearch && !nextSearch.startsWith('?') ? `?${nextSearch}` : nextSearch;
+  if (normalized === window.location.search) return;
+  const nextUrl = `${window.location.pathname}${normalized}${window.location.hash}`;
+  window.history.replaceState({}, '', nextUrl);
+  currentRouteKey = routeKey();
+  scrollPositions.set(currentRouteKey, window.scrollY);
+}
+
+/**
  * Navigates back in history if the user arrived via in-app navigation
  * (restoring exact scroll position), or falls back to `fallbackTo`.
  */
-export function goBack(fallbackTo = '/#showcase') {
-  if (inAppHistoryDepth > 0 || (window.history.length > 1 && scrollPositions.has('/'))) {
+export function goBack(fallbackTo = '/properties') {
+  if (inAppHistoryDepth > 0 || (window.history.length > 1 && (scrollPositions.has('/') || scrollPositions.has('/properties')))) {
     window.history.back();
   } else {
     navigate(fallbackTo);

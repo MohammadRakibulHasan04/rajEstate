@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Compass, Layers } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Compass } from 'lucide-react';
 import { usePublishedListings } from '../../lib/listings';
 import { useOwners } from '../../lib/owners';
 import { isTopLevel, withLinkedUnits, withParent } from '../../lib/hierarchy';
+import { Link } from '../../lib/router';
 import { ListingCard } from '../property/ListingCard';
 import { CATEGORY_LABELS } from '../../types/listing';
 import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
@@ -575,7 +576,13 @@ export const ResidencesShowcase: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Stack number indicators and residence count removed as requested */}
+            <Link
+              to="/properties"
+              className="btn-quiet !py-2 !px-4 !text-[10.5px] group"
+            >
+              <span>All Properties</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#9A6B3B] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </Link>
           </div>
         </div>
 
@@ -646,6 +653,14 @@ export const ResidencesShowcase: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Directory CTA Footer */}
+        <div className="pt-4 flex justify-center" data-reveal>
+          <Link to="/properties" className="btn-gold">
+            <span>See More</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
       </div>
     </section>
   );

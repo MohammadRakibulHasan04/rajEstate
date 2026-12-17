@@ -158,7 +158,7 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
           <p className="mt-4 text-[#5C5346] max-w-md">
             This owner or real estate company profile may have been updated or removed.
           </p>
-          <Link to="/#showcase" className="btn-gold mt-10">
+          <Link to="/properties" className="btn-gold mt-10">
             Back to Properties
           </Link>
         </main>
@@ -233,7 +233,7 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
             </Link>
             <button
               type="button"
-              onClick={() => goBack('/#showcase')}
+              onClick={() => goBack('/properties')}
               className="group inline-flex items-center gap-1.5 text-[11px] font-mono tracking-[0.2em] uppercase text-[#5C5346] hover:text-[#9A6B3B] transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
@@ -659,7 +659,7 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
                     Show All Properties
                   </button>
                 ) : (
-                  <Link to="/#showcase" className="btn-gold !py-2.5 !px-6">
+                  <Link to="/properties" className="btn-gold !py-2.5 !px-6">
                     Explore All Residences
                   </Link>
                 )}

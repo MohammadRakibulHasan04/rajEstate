@@ -171,7 +171,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   }, []);
 
   const handleBack = useCallback(() => {
-    goBack(parentProject ? projectHref(parentProject, ownUnit?.code) : '/#showcase');
+    goBack(parentProject ? projectHref(parentProject, ownUnit?.code) : '/properties');
   }, [parentProject, ownUnit?.code]);
 
   const enquireUnit = useCallback(
@@ -305,7 +305,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
           <span className="text-outline font-display text-[30vw] leading-none select-none" aria-hidden="true">404</span>
           <h1 className="font-display text-4xl md:text-5xl leading-[1.3] max-w-2xl -mt-10 text-[#181512]">Property Not Found</h1>
           <p className="mt-4 text-[#5C5346]">This property may have been sold or is no longer listed.</p>
-          <Link to="/" className="btn-gold mt-10">Back to Properties</Link>
+          <Link to="/properties" className="btn-gold mt-10">Back to Properties</Link>
         </main>
         <Footer className="border-t border-[#181512]/[0.08]" />
       </div>
@@ -429,12 +429,17 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
         {related.length > 0 && (
           <section id="related" className="py-20 md:py-28 border-t border-[#181512]/[0.08]" aria-labelledby="related-heading">
             <div className="max-w-[96rem] mx-auto px-6 md:px-10 xl:px-14">
-              <h2
-                id="related-heading"
-                className="font-display text-[1.9rem] sm:text-[2.2rem] md:text-[2.5rem] leading-[1.22] mb-10 text-[#14110E]"
-              >
-                Similar Properties
-              </h2>
+              <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+                <h2
+                  id="related-heading"
+                  className="font-display text-[1.9rem] sm:text-[2.2rem] md:text-[2.5rem] leading-[1.22] text-[#14110E]"
+                >
+                  Similar Properties
+                </h2>
+                <Link to="/properties" className="btn-quiet !py-2.5 !px-5 !text-[10.5px]">
+                  Browse All Properties
+                </Link>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7 xl:gap-8">
                 {related.map((l, i) => (
                   <div key={l.id}>

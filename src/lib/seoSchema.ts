@@ -363,7 +363,7 @@ export function buildPropertySeo(
       '@type': 'ListItem',
       position: 2,
       name: 'Properties',
-      item: origin ? `${origin}/#showcase` : '/#showcase',
+      item: origin ? `${origin}/properties` : '/properties',
     },
   ];
   if (owner) {
@@ -545,6 +545,74 @@ export function buildHomeSeo(publishedListings: Listing[], rawOrigin: string): R
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': graphNodes,
+    },
+  };
+}
+
+/** Builds SEO metadata + Schema.org CollectionPage / ItemList JSON-LD for the dedicated /properties catalog route. */
+export function buildPropertiesCatalogSeo(
+  publishedListings: Listing[],
+  rawOrigin: string
+): ResolvedSeoMeta {
+  const origin = normalizeOrigin(rawOrigin);
+  const canonicalUrl = origin ? `${origin}/properties` : '/properties';
+  const count = publishedListings.length;
+
+  const title = `Properties for Sale in Rajshahi, Bangladesh | ${BRAND.name}`;
+  const description = truncateText(
+    count > 0
+      ? `Browse ${count} curated flats, residential projects, houses, and land in Rajshahi with advanced filters, transparent BDT prices, floor plans, and on-site verification.`
+      : `Browse curated flats, residential projects, houses, commercial spaces, and land in Rajshahi, Bangladesh with advanced search and transparent BDT pricing on ${BRAND.name}.`,
+    160
+  );
+
+  const itemListElement = publishedListings.slice(0, 50).map((l, idx) => {
+    const p = effectivePrice(l);
+    const loc = listingLocationParts(l);
+    return {
+      '@type': 'ListItem',
+      position: idx + 1,
+      url: origin ? `${origin}/property/${l.slug}` : `/property/${l.slug}`,
+      name: `${displayTitle(l, false)} — ${loc.shortLabel}${p.amount > 0 ? ` (${formatEnglishPrice(l)})` : ''}`,
+    };
+  });
+
+  const graph: Record<string, unknown>[] = [
+    {
+      '@type': 'CollectionPage',
+      '@id': `${canonicalUrl}#collection`,
+      name: title,
+      description,
+      url: canonicalUrl,
+      inLanguage: ['en', 'bn'],
+      mainEntity: {
+        '@type': 'ItemList',
+        name: 'Listed Properties in Rajshahi, Bangladesh',
+        numberOfItems: count,
+        itemListElement,
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      '@id': `${canonicalUrl}#breadcrumb`,
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: BRAND.name, item: origin ? `${origin}/` : '/' },
+        { '@type': 'ListItem', position: 2, name: 'Properties', item: canonicalUrl },
+      ],
+    },
+  ];
+
+  return {
+    title,
+    description,
+    canonicalUrl,
+    ogType: 'website',
+    ogImage: resolveAbsoluteUrl(BRAND.ogImagePath, origin),
+    ogImageAlt: `Listed Properties in Rajshahi — ${BRAND.name}`,
+    robots: ROBOTS_INDEX,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@graph': graph,
     },
   };
 }

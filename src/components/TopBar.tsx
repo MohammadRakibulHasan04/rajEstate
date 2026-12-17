@@ -9,8 +9,8 @@ interface TopBarProps {
   onOpenSavedDrawer: () => void;
 }
 
-const NAV_ITEMS = [
-  { key: 'buy', id: 'showcase', label: 'Buy' },
+const NAV_ITEMS: ({ key: string; label: string; to: string } | { key: string; id: string; label: string })[] = [
+  { key: 'buy', to: '/properties', label: 'Buy' },
   { key: 'sell', id: 'sell', label: 'Sell' },
   { key: 'contact', id: 'contact', label: 'Contact' },
 ];
@@ -76,19 +76,40 @@ export const TopBar: React.FC<TopBarProps> = ({
           className={`hidden md:flex items-center gap-9 text-[10.5px] font-mono tracking-[0.26em] uppercase transition-colors duration-500 ${scrolled ? 'text-[#4A433B]' : 'text-[#181512]'
             }`}
         >
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.key}
-              id={`nav-${item.key}`}
-              onClick={() => onNavigate(item.id)}
-              className="relative py-2 hover:text-[#181512] transition-colors cursor-pointer after:absolute after:left-0 after:-bottom-0.5 after:h-px after:w-full after:bg-[#9A6B3B] after:origin-right after:scale-x-0 hover:after:origin-left hover:after:scale-x-100 after:transition-transform after:duration-500"
-            >
-              {item.label}
-            </button>
-          ))}
+          {NAV_ITEMS.map((item) =>
+            'to' in item ? (
+              <Link
+                key={item.key}
+                id={`nav-${item.key}`}
+                to={item.to}
+                className="relative py-2 hover:text-[#181512] transition-colors cursor-pointer after:absolute after:left-0 after:-bottom-0.5 after:h-px after:w-full after:bg-[#9A6B3B] after:origin-right after:scale-x-0 hover:after:origin-left hover:after:scale-x-100 after:transition-transform after:duration-500"
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                key={item.key}
+                id={`nav-${item.key}`}
+                onClick={() => onNavigate(item.id)}
+                className="relative py-2 hover:text-[#181512] transition-colors cursor-pointer after:absolute after:left-0 after:-bottom-0.5 after:h-px after:w-full after:bg-[#9A6B3B] after:origin-right after:scale-x-0 hover:after:origin-left hover:after:scale-x-100 after:transition-transform after:duration-500"
+              >
+                {item.label}
+              </button>
+            )
+          )}
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <Link
+            to="/properties"
+            className={`md:hidden inline-flex items-center px-3.5 py-2 rounded-full border text-[10px] font-mono tracking-[0.2em] uppercase transition-colors ${scrolled
+                ? 'border-[#181512]/15 bg-[#ffffff] text-[#181512] hover:border-[#9A6B3B]/60'
+                : 'border-[#181512]/20 bg-white/30 backdrop-blur-sm text-[#181512] hover:bg-white/50'
+              }`}
+          >
+            Buy
+          </Link>
+
           {isAdmin && (
             <Link
               to="/manage"
