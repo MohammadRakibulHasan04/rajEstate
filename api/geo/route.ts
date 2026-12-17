@@ -11,7 +11,7 @@ const JSON_HEADERS = {
 const VALID_MODES = new Set<TravelMode>(['walk', 'drive', 'cycle']);
 
 export async function POST(request: Request): Promise<Response> {
-  const admin = await verifyAdminRequest(request);
+  const admin = await verifyAdminRequest(request, { permission: 'listings' });
   if (!admin) {
     return new Response(JSON.stringify({ error: 'Admin authentication required.' }), {
       status: 401,

@@ -19,6 +19,7 @@ import { Listing, NEARBY_LABELS, SyncableSectionType } from '../../types/listing
 import { getAmenityIconMeta, normalizeAmenities, toBanglaAmenityDetail, toBanglaAmenityLabel } from '../../lib/amenities';
 import { formatMonth } from '../../lib/format';
 import { isSafeHttpUrl } from '../../lib/media';
+import { parseGoogleMapInput, summarizeParsedPoint } from '../../lib/legacyMapEmbed';
 import { hasOwnSyncableSectionContent } from '../../lib/sections';
 import { displayTitle } from '../../lib/significance';
 import { Link } from '../../lib/router';
@@ -244,12 +245,14 @@ const SectionPreviewBody: React.FC<{
     case 'location': {
       const places = parentProject.nearby.filter((p) => p.name.trim());
       const hasMap = isSafeHttpUrl(parentProject.location.mapEmbedUrl);
+      const hasRouteFrom = Boolean(parentProject.location.mapFrom?.trim());
+      const hasRouteTo = Boolean(parentProject.location.mapTo?.trim());
       const hasGisPin = Boolean(
         parentProject.location.geo &&
           Number.isFinite(parentProject.location.geo.lat) &&
           Number.isFinite(parentProject.location.geo.lng)
       );
-      if (!places.length && !hasMap && !hasGisPin) {
+      if (!places.length && !hasMap && !hasRouteFrom && !hasRouteTo && !hasGisPin) {
         return (
           <EmptyProjectNote
             what="map or nearby places"
@@ -257,6 +260,8 @@ const SectionPreviewBody: React.FC<{
           />
         );
       }
+      const fromSummary = summarizeParsedPoint(parseGoogleMapInput(parentProject.location.mapFrom));
+      const toSummary = summarizeParsedPoint(parseGoogleMapInput(parentProject.location.mapTo));
       return (
         <div className="space-y-4">
           {hasGisPin && parentProject.location.geo && (
@@ -271,6 +276,21 @@ const SectionPreviewBody: React.FC<{
                 </div>
               </div>
               <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+            </div>
+          )}
+          {(hasRouteFrom || hasRouteTo) && (
+            <div className="rounded-xl border border-[#181512]/[0.08] bg-white/90 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MapPin className="w-4 h-4 text-[#9A6B3B] shrink-0" />
+                <div className="min-w-0">
+                  <span className="mono-label !text-[9.5px] block">Legacy Route Embed (From → To)</span>
+                  <span className="block text-xs text-[#3D362E] truncate mt-0.5">
+                    From: {fromSummary || parentProject.location.mapFrom || 'Not set'}
+                    {hasRouteTo ? ` → To: ${toSummary || parentProject.location.mapTo}` : ''}
+                  </span>
+                </div>
+              </div>
+              <Lock className="w-3.5 h-3.5 text-[#9A6B3B] shrink-0" aria-hidden="true" />
             </div>
           )}
           <div className="rounded-xl border border-[#181512]/[0.08] bg-white/90 px-4 py-3 flex items-center justify-between gap-3">

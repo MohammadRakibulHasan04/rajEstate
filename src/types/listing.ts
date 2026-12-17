@@ -111,6 +111,8 @@ export interface NearbyPlace {
   type: NearbyType;
   minutes: number;
   mode: 'walk' | 'drive';
+  /** Optional Google Maps link, coordinates, or place text ("To" destination) for legacy route iframe. */
+  mapUrl?: string;
 }
 
 export interface Milestone {
@@ -245,6 +247,10 @@ export interface Listing {
     city: string;
     address: string;
     mapEmbedUrl?: string;
+    /** Optional Google Maps link, coordinates, or place text for the property ("From" origin in legacy route iframe). */
+    mapFrom?: string;
+    /** Optional default destination ("To") Google Maps link, coordinates, or place text for the legacy route iframe. */
+    mapTo?: string;
     /** Optional canonical WGS84 property coordinates (synced with GIS Map Studio). */
     geo?: { lat: number; lng: number };
   };

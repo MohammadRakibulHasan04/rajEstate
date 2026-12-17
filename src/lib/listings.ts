@@ -218,8 +218,11 @@ export function sanitizeListing(l: Listing): Listing {
     gallery.push({ url, room: ch.kicker?.replace(/^The\s+/i, '') || undefined, caption: ch.titleEn || undefined });
   }
 
-  const { areaBn: _a, geo: rawGeo, ...location } = l.location;
+  const { areaBn: _a, geo: rawGeo, mapEmbedUrl: rawMapEmbed, mapFrom: rawMapFrom, mapTo: rawMapTo, ...location } = l.location;
   const cleanGeo = isValidLatLng(rawGeo) ? roundLatLng(rawGeo) : undefined;
+  const cleanMapEmbedUrl = rawMapEmbed?.trim() || undefined;
+  const cleanMapFrom = rawMapFrom?.trim() || undefined;
+  const cleanMapTo = rawMapTo?.trim() || undefined;
   const facts: Fact[] = customFacts(l).map((f) => ({ key: f.key, label: f.label.trim(), value: f.value.trim(), tier: 'reference' }));
   const rawSat = l.media.satelliteImage;
   const satelliteImage = rawSat?.url?.trim() ? stripCaption(rawSat) : undefined;
@@ -247,6 +250,9 @@ export function sanitizeListing(l: Listing): Listing {
       area: location.area.trim(),
       city: location.city.trim(),
       address: location.address.trim(),
+      ...(cleanMapEmbedUrl ? { mapEmbedUrl: cleanMapEmbedUrl } : {}),
+      ...(cleanMapFrom ? { mapFrom: cleanMapFrom } : {}),
+      ...(cleanMapTo ? { mapTo: cleanMapTo } : {}),
       ...(cleanGeo ? { geo: cleanGeo } : {}),
     },
     core: normalizeCore(l.core),
@@ -260,7 +266,15 @@ export function sanitizeListing(l: Listing): Listing {
       ...(overviewVisuals.length ? { overviewVisuals } : {}),
       ...(l.media.videoUrl?.trim() ? { videoUrl: l.media.videoUrl.trim() } : {}),
     },
-    nearby: l.nearby.filter((p) => p.name.trim()),
+    nearby: l.nearby
+      .filter((p) => p.name.trim())
+      .map((p) => ({
+        name: p.name.trim(),
+        type: p.type,
+        minutes: p.minutes,
+        mode: p.mode,
+        ...(p.mapUrl?.trim() ? { mapUrl: p.mapUrl.trim() } : {}),
+      })),
     amenities: normalizeAmenities(l.amenities).filter((a) => a.label.trim()),
     verification: normalizeVerification(l.verification)
       .map((v) => ({
@@ -561,11 +575,14 @@ export function useAllListings(enabled: boolean) {
   const [state, setState] = useState<{ listings: Listing[]; loading: boolean; error: string | null }>(() =>
     cache.all
       ? { listings: cache.all, loading: false, error: null }
-      : { listings: [], loading: true, error: null }
+      : { listings: [], loading: enabled, error: null }
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setState((prev) => (prev.loading ? { ...prev, loading: false } : prev));
+      return;
+    }
     if (cache.all) {
       setState({ listings: cache.all, loading: false, error: null });
     }
@@ -1422,10 +1439,13 @@ export function useInquiries(enabled: boolean) {
   const [state, setState] = useState<{ items: TourInquiry[]; loading: boolean; error: string | null }>(() =>
     cache.inquiries
       ? { items: cache.inquiries, loading: false, error: null }
-      : { items: readLocalInquiries(), loading: true, error: null }
+      : { items: readLocalInquiries(), loading: enabled, error: null }
   );
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setState((prev) => (prev.loading ? { ...prev, loading: false } : prev));
+      return;
+    }
     inquirySubscribers.add(setState);
     if (cache.inquiries) {
       setState({ items: cache.inquiries, loading: false, error: null });

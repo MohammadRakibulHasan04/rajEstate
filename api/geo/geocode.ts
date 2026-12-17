@@ -8,7 +8,7 @@ const JSON_HEADERS = {
 };
 
 export async function GET(request: Request): Promise<Response> {
-  const admin = await verifyAdminRequest(request);
+  const admin = await verifyAdminRequest(request, { permission: 'listings' });
   if (!admin) {
     return new Response(JSON.stringify({ error: 'Admin authentication required.' }), {
       status: 401,

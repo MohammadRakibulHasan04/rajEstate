@@ -42,10 +42,12 @@ interface OwnerPageProps {
 }
 
 export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, adminPermissions } = useAuth();
+  const canManageListings = isAdmin && adminPermissions.listings;
+  const canManageOwners = isAdmin && adminPermissions.owners;
   const { owner, loading: ownerLoading } = useOwnerBySlug(slug);
   const { listings: published, loading: listingsLoading } = usePublishedListings(true);
-  const { listings: allListings } = useAllListings(isAdmin);
+  const { listings: allListings } = useAllListings(canManageListings);
 
   const [filter, setFilter] = useState<string>('all');
   const [copied, setCopied] = useState(false);
@@ -63,10 +65,10 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
   }, [owner, published]);
 
   const draftCount = useMemo(() => {
-    if (!owner || !isAdmin) return 0;
+    if (!owner || !canManageListings) return 0;
     const allOwned = resolveOwnerListings(allListings, owner.id);
     return allOwned.filter((l) => l.publish !== 'published').length;
-  }, [owner, isAdmin, allListings]);
+  }, [owner, canManageListings, allListings]);
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -250,7 +252,7 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
               <span className="hidden sm:inline">{copied ? 'Copied' : 'Share'}</span>
             </button>
 
-            {isAdmin && (
+            {canManageOwners && (
               <Link
                 to={`/manage/owners/edit/${owner.id}`}
                 className="btn-quiet !py-2 !px-3.5 !text-[10.5px] !text-[#855B30] !border-[#9A6B3B]/40"
@@ -589,7 +591,7 @@ export const OwnerPage: React.FC<OwnerPageProps> = ({ slug }) => {
               </h2>
             </div>
 
-            {isAdmin && (
+            {canManageListings && (
               <div className="flex items-center gap-3 shrink-0">
                 {draftCount > 0 && (
                   <span className="text-xs font-mono text-amber-800 bg-amber-500/12 border border-amber-700/25 px-3 py-1.5 rounded-full">

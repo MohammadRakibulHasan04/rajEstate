@@ -47,6 +47,7 @@ export {
   onSnapshot,
   query,
   where,
+  orderBy,
   limit,
   serverTimestamp,
 } from 'firebase/firestore';

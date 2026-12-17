@@ -12,7 +12,7 @@ const JSON_HEADERS = {
 const VALID_CATS = new Set<string>(Object.keys(POI_CATEGORIES));
 
 export async function POST(request: Request): Promise<Response> {
-  const admin = await verifyAdminRequest(request);
+  const admin = await verifyAdminRequest(request, { permission: 'listings' });
   if (!admin) {
     return new Response(JSON.stringify({ error: 'Admin authentication required.' }), {
       status: 401,

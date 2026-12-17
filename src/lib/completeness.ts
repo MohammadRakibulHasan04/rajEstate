@@ -61,7 +61,10 @@ export function scoreListing(l: Listing): { score: number; tips: ScoreTip[] } {
   if (isSectionEnabled(l, 'location')) {
     tips.push({
       label: 'Map pin or 3+ nearby places',
-      done: l.nearby.length >= 3 || Boolean(l.location.geo && Number.isFinite(l.location.geo.lat)),
+      done:
+        l.nearby.length >= 3 ||
+        Boolean(l.location.mapFrom?.trim()) ||
+        Boolean(l.location.geo && Number.isFinite(l.location.geo.lat)),
       weight: 6,
       target: 'section-location',
     });

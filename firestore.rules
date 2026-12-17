@@ -22,15 +22,155 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isAdmin() {
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
+    function isRootOwner() {
       return isSignedIn() && (
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('email_verified' in request.auth.token
-          && request.auth.token.email_verified == true
-          && 'email' in request.auth.token
-          && request.auth.token.email == 'business.rifat04@gmail.com') ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        (hasVerifiedEmail() && request.auth.token.email.lower() == 'business.rifat04@gmail.com')
       );
+    }
+
+    function emailAdminExists() {
+      return hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+
+    function uidAdminExists() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasAdminRecord() {
+      return emailAdminExists() || uidAdminExists();
+    }
+
+    function adminDocData() {
+      return emailAdminExists()
+        ? get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data
+        : get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isActiveAdminRecord() {
+      return hasAdminRecord() && adminDocData().get('status', 'active') == 'active';
+    }
+
+    function isAdmin() {
+      return isRootOwner() || isActiveAdminRecord();
+    }
+
+    function isSuperAdmin() {
+      return isRootOwner() || (
+        isActiveAdminRecord() && adminDocData().get('role', 'admin') == 'super_admin'
+      );
+    }
+
+    // Checks granular module permissions ('listings' | 'owners' | 'inquiries').
+    // Root owners and super_admins always have all permissions; legacy admin docs
+    // without a `permissions` map default to full operational access.
+    function hasPermission(perm) {
+      return isRootOwner() || (
+        isActiveAdminRecord() && (
+          adminDocData().get('role', 'admin') == 'super_admin' ||
+          !('permissions' in adminDocData()) ||
+          (adminDocData().permissions is map && adminDocData().permissions.get(perm, false) == true)
+        )
+      );
+    }
+
+    function isEmailAdminId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 256
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidAdminId(id) {
+      return isEmailAdminId(id)
+        || (id is string && id.size() >= 6 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isProtectedRootAdminId(adminId) {
+      return adminId is string && adminId.lower() == 'business.rifat04@gmail.com';
+    }
+
+    function isSelfAdminDoc(adminId) {
+      return isOwner(adminId)
+        || (hasVerifiedEmail() && adminId == request.auth.token.email.lower())
+        || (resource != null && resource.data.get('uid', '') == request.auth.uid);
+    }
+
+    function isValidAdminPermissions(p) {
+      return p is map
+        && p.keys().hasAll(['listings', 'owners', 'inquiries'])
+        && p.keys().hasOnly(['listings', 'owners', 'inquiries'])
+        && p.listings is bool
+        && p.owners is bool
+        && p.inquiries is bool
+        && (p.listings || p.owners || p.inquiries);
+    }
+
+    function isValidAdminDoc(adminId) {
+      let d = incoming();
+      return d.keys().hasAll(['role', 'status', 'permissions', 'updatedAt'])
+        && d.keys().hasOnly([
+          'email', 'uid', 'displayName', 'photoURL', 'role', 'status',
+          'permissions', 'note', 'grantedBy', 'grantedByEmail', 'grantedAt',
+          'updatedAt', 'updatedBy', 'updatedByEmail', 'lastSignInAt'
+        ])
+        && d.role in ['super_admin', 'admin', 'editor']
+        && d.status in ['active', 'suspended']
+        && isValidAdminPermissions(d.permissions)
+        && (d.role != 'super_admin' || (d.permissions.listings && d.permissions.owners && d.permissions.inquiries))
+        && (!isEmailAdminId(adminId) || ('email' in d && d.email == adminId))
+        && (!('email' in d) || (
+          d.email is string
+          && d.email.size() <= 256
+          && d.email.lower() != 'business.rifat04@gmail.com'
+          && (d.email == '' || isEmailAdminId(d.email))
+        ))
+        && (!('uid' in d) || (d.uid is string && d.uid.size() <= 128 && (d.uid == '' || isValidId(d.uid))))
+        && (isEmailAdminId(adminId) || !('uid' in d) || d.uid == '' || d.uid == adminId)
+        && (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 128))
+        && (!('photoURL' in d) || (d.photoURL is string && d.photoURL.size() <= 500))
+        && (!('note' in d) || (d.note is string && d.note.size() <= 300))
+        && (!('grantedBy' in d) || (d.grantedBy is string && d.grantedBy.size() <= 128))
+        && (!('grantedByEmail' in d) || (d.grantedByEmail is string && d.grantedByEmail.size() <= 256))
+        && (!('grantedAt' in d) || (d.grantedAt is string && d.grantedAt.size() <= 40))
+        && d.updatedAt is string && d.updatedAt.size() <= 40
+        && (!('updatedBy' in d) || (d.updatedBy is string && d.updatedBy.size() <= 128))
+        && (!('updatedByEmail' in d) || (d.updatedByEmail is string && d.updatedByEmail.size() <= 256))
+        && (!('lastSignInAt' in d) || (d.lastSignInAt is string && d.lastSignInAt.size() <= 40));
+    }
+
+    function isValidAdminAuditLog() {
+      let d = incoming();
+      return d.keys().hasAll([
+          'action', 'targetId', 'targetName', 'actorUid', 'actorEmail', 'summary', 'createdAt'
+        ])
+        && d.keys().hasOnly([
+          'action', 'targetId', 'targetEmail', 'targetName', 'actorUid', 'actorEmail',
+          'summary', 'role', 'previousRole', 'status', 'permissions', 'createdAt'
+        ])
+        && d.action in ['grant', 'update', 'suspend', 'reactivate', 'revoke']
+        && d.targetId is string && d.targetId.size() > 0 && d.targetId.size() <= 256
+        && (!('targetEmail' in d) || (d.targetEmail is string && d.targetEmail.size() <= 256))
+        && d.targetName is string && d.targetName.size() > 0 && d.targetName.size() <= 128
+        && d.actorUid is string && d.actorUid == request.auth.uid
+        && d.actorEmail is string && d.actorEmail.size() <= 256
+        && d.summary is string && d.summary.size() > 0 && d.summary.size() <= 320
+        && (!('role' in d) || d.role in ['super_admin', 'admin', 'editor'])
+        && (!('previousRole' in d) || d.previousRole in ['super_admin', 'admin', 'editor'])
+        && (!('status' in d) || d.status in ['active', 'suspended'])
+        && (!('permissions' in d) || isValidAdminPermissions(d.permissions))
+        && d.createdAt is string && d.createdAt.size() > 0 && d.createdAt.size() <= 40;
     }
 
     // Flexible validation for admin-managed listings: validates core types and
@@ -225,64 +365,107 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // A user may check whether they themselves are an admin; managed via Console / Admin SDK.
-    match /admins/{uid} {
-      allow get: if isOwner(uid);
-      allow list, write: if false;
+    // Admin roster: users may check their own admin record (by UID or verified email);
+    // active admins may view the roster; only Super Admins may grant, edit, suspend,
+    // or revoke admins (with root-owner and self-lockout protections).
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId)
+        || (hasVerifiedEmail() && adminId == request.auth.token.email.lower())
+        || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSuperAdmin()
+        && isValidAdminId(adminId)
+        && !isProtectedRootAdminId(adminId)
+        && !isSelfAdminDoc(adminId)
+        && incoming().get('uid', '') != request.auth.uid
+        && isValidAdminDoc(adminId);
+      allow update: if (
+        isSuperAdmin()
+        && !isProtectedRootAdminId(adminId)
+        && !isSelfAdminDoc(adminId)
+        && isValidAdminDoc(adminId)
+      ) || (
+        isSuperAdmin()
+        && isSelfAdminDoc(adminId)
+        && !isProtectedRootAdminId(adminId)
+        && isValidAdminDoc(adminId)
+        && incoming().role == existing().get('role', 'admin')
+        && incoming().status == existing().get('status', 'active')
+        && incoming().permissions == existing().get('permissions', {'listings': true, 'owners': true, 'inquiries': true})
+      ) || (
+        isActiveAdminRecord()
+        && isSelfAdminDoc(adminId)
+        && !isProtectedRootAdminId(adminId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'photoURL', 'lastSignInAt'])
+        && (!('uid' in incoming()) || incoming().uid == request.auth.uid)
+        && (!('photoURL' in incoming()) || (incoming().photoURL is string && incoming().photoURL.size() <= 500))
+        && (!('lastSignInAt' in incoming()) || (incoming().lastSignInAt is string && incoming().lastSignInAt.size() <= 40))
+      );
+      allow delete: if isSuperAdmin()
+        && !isProtectedRootAdminId(adminId)
+        && !isSelfAdminDoc(adminId);
     }
 
-    // Listings: the public sees published only; admins manage everything.
+    // Append-only immutable audit trail of admin access changes (Super Admins only).
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(logId) && isValidAdminAuditLog();
+      allow update, delete: if false;
+    }
+
+    // Listings: the public sees published only; admins with listings permission manage everything.
     match /listings/{listingId} {
-      allow get: if (resource != null && resource.data.get('publish', '') == 'published') || isAdmin();
-      allow list: if resource.data.publish == 'published' || isAdmin();
-      allow create: if isAdmin() && isValidId(listingId) && isValidListing(listingId);
-      allow update: if isAdmin() && isValidListing(listingId);
-      allow delete: if isAdmin();
+      allow get: if (resource != null && resource.data.get('publish', '') == 'published') || hasPermission('listings');
+      allow list: if resource.data.publish == 'published' || hasPermission('listings');
+      allow create: if hasPermission('listings') && isValidId(listingId) && isValidListing(listingId);
+      allow update: if hasPermission('listings') && isValidListing(listingId);
+      allow delete: if hasPermission('listings');
     }
 
     // Admin-only full GIS map drafts (includes hidden POIs and internal notes).
     match /listingMaps/{listingId} {
-      allow read: if isAdmin();
-      allow create, update: if isAdmin() && isValidId(listingId) && isValidListingMap();
-      allow delete: if isAdmin();
+      allow read: if hasPermission('listings');
+      allow create, update: if hasPermission('listings') && isValidId(listingId) && isValidListingMap();
+      allow delete: if hasPermission('listings');
     }
 
     // Public GIS map snapshots (strictly visible features, readable only when listing is published).
     match /publicMaps/{listingId} {
-      allow get: if isAdmin() || (
+      allow get: if hasPermission('listings') || (
         exists(/databases/$(database)/documents/listings/$(listingId))
         && get(/databases/$(database)/documents/listings/$(listingId)).data.get('publish', '') == 'published'
       );
       allow list: if false;
-      allow create, update: if isAdmin() && isValidId(listingId) && isValidPublicMap();
-      allow delete: if isAdmin();
+      allow create, update: if hasPermission('listings') && isValidId(listingId) && isValidPublicMap();
+      allow delete: if hasPermission('listings');
     }
 
     // Owners (individuals & real estate companies): public profiles, admin-managed.
     match /owners/{ownerId} {
       allow get, list: if true;
-      allow create: if isAdmin() && isValidId(ownerId) && isValidOwner();
-      allow update: if isAdmin() && isValidOwner();
-      allow delete: if isAdmin();
+      allow create: if hasPermission('owners') && isValidId(ownerId) && isValidOwner();
+      allow update: if hasPermission('owners') && isValidOwner();
+      allow delete: if hasPermission('owners');
     }
 
     // User profiles: owner can manage basic profile fields but cannot escalate role.
+    // Super Admins can browse the user directory when granting admin access.
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isAdmin();
-      allow create: if isAdmin() || (
+      allow get: if isOwner(userId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() || (
         isOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(userId)
         && (!('role' in incoming()) || incoming().role == 'client')
       );
-      allow update: if isAdmin() || (
+      allow update: if isSuperAdmin() || (
         isOwner(userId)
         && isValidUserProfile(userId)
         && incoming().get('role', 'client') == existing().get('role', 'client')
         && (!('createdAt' in existing()) || ('createdAt' in incoming() && incoming().createdAt == existing().createdAt))
       );
-      allow delete: if isAdmin();
+      allow delete: if isSuperAdmin();
 
       // Saved bookmarks currently live in localStorage only.
       // When adding Firestore sync later, replace with isOwner(userId) + SavedItem schema validation.
@@ -291,15 +474,15 @@ service cloud.firestore {
       }
     }
 
-    // Public inquiries: anyone may create a valid pending inquiry; admins manage the inbox.
+    // Public inquiries: anyone may create a valid pending inquiry; authorized admins manage the inbox.
     // If adding a "My Inquiries" view later, add: || (isSignedIn() && resource.data.userId == request.auth.uid)
     match /inquiries/{inquiryId} {
       allow create: if isValidId(inquiryId) && isValidInquiry();
-      allow get, list: if isAdmin();
-      allow update: if isAdmin()
+      allow get, list: if hasPermission('inquiries');
+      allow update: if hasPermission('inquiries')
         && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
         && incoming().status in ['pending', 'confirmed', 'completed'];
-      allow delete: if isAdmin();
+      allow delete: if hasPermission('inquiries');
     }
   }
 }

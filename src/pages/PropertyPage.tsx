@@ -37,8 +37,9 @@ gsap.registerPlugin(ScrollTrigger);
 type Viewer = { kind: 'photos' | 'overview'; index: number } | null;
 
 export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
-  const { isAdmin, adminChecking, isPropertySaved, toggleSaveProperty } = useAuth();
-  const { listing: raw, loading } = useListingBySlug(slug, isAdmin);
+  const { isAdmin, adminPermissions, adminChecking, isPropertySaved, toggleSaveProperty } = useAuth();
+  const canManageListings = isAdmin && adminPermissions.listings;
+  const { listing: raw, loading } = useListingBySlug(slug, canManageListings);
   const { listings: published } = usePublishedListings(true);
   const { ownersById } = useOwners();
 
@@ -46,7 +47,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
   const parentId = raw?.parent?.id;
   const { listing: parent, loading: parentLoading } = useParentListing(parentId);
   const familyId = raw ? (raw.kind === 'project' ? raw.id : parentId) : undefined;
-  const { listings: family } = useChildListings(familyId, isAdmin);
+  const { listings: family } = useChildListings(familyId, canManageListings);
   const parentProject = useMemo(
     () => (parent && parentId ? withLinkedUnits(parent, family) : null),
     [parent, parentId, family]
@@ -343,7 +344,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
         onNavigate={scrollTo}
         onBack={handleBack}
         isDraft={isDraft}
-        isAdmin={isAdmin}
+        isAdmin={canManageListings}
         saved={saved}
         onToggleSave={() => toggleSaveProperty(listing.id)}
         copied={copied}
@@ -358,7 +359,7 @@ export const PropertyPage: React.FC<{ slug: string }> = ({ slug }) => {
         onNavigate={scrollTo}
         onBack={handleBack}
         isDraft={isDraft}
-        isAdmin={isAdmin}
+        isAdmin={canManageListings}
         saved={saved}
         onToggleSave={() => toggleSaveProperty(listing.id)}
         copied={copied}

@@ -6,6 +6,7 @@
 import { Listing } from '../types/listing';
 import { isValidEmail, isValidPhone } from './contact';
 import { isImageUrl, isSafeHttpUrl, videoEmbedUrl } from './media';
+import { isSafeLegacyMapInput } from './legacyMapEmbed';
 import { isSectionSyncedWithProject, resolveSections } from './sections';
 import { effectivePrice } from './significance';
 import { isValidPropertyId } from './propertyId';
@@ -101,8 +102,19 @@ export function validateListing(form: Listing, effective: Listing, intent: Valid
   if ((form.media.overviewVisuals ?? []).some((v) => v.url.trim() && !isImageUrl(v.url))) {
     add('overview-visuals', 'Every overview visual image must be a valid https:// link or a /path on this site.');
   }
-  if (!isSectionSyncedWithProject(form, 'location') && form.location.mapEmbedUrl?.trim() && !isSafeHttpUrl(form.location.mapEmbedUrl)) {
-    add('section-location', 'Map embed must be a valid https:// link.');
+  if (!isSectionSyncedWithProject(form, 'location')) {
+    if (form.location.mapEmbedUrl?.trim() && !isSafeHttpUrl(form.location.mapEmbedUrl)) {
+      add('section-location', 'Map embed must be a valid https:// link.');
+    }
+    if (form.location.mapFrom?.trim() && !isSafeLegacyMapInput(form.location.mapFrom)) {
+      add('section-location', 'Property "From" map link is not a valid URL or location.');
+    }
+    if (form.location.mapTo?.trim() && !isSafeLegacyMapInput(form.location.mapTo)) {
+      add('section-location', 'Destination "To" map link is not a valid URL or location.');
+    }
+    if (form.nearby.some((p) => p.mapUrl?.trim() && !isSafeLegacyMapInput(p.mapUrl))) {
+      add('section-location', 'One or more nearby place map links are invalid.');
+    }
   }
   if (form.media.videoUrl?.trim() && !videoEmbedUrl(form.media.videoUrl) && !isSafeHttpUrl(form.media.videoUrl)) {
     add('project-video', 'Project overview video link must be a valid URL or embed code.');

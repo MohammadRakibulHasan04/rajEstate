@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowLeft, Lock, LogOut } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, Check, Copy, Lock, LogOut, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Link } from '../../lib/router';
 import logoImg from '../../assets/logo.webp';
@@ -10,12 +10,20 @@ import logoIcon from '../../assets/logo-icon.webp';
  * permission on every read and write.
  */
 export const AdminGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, loading, isAdmin, adminChecking, signInWithGoogle, logOut, authError } = useAuth();
+  const { user, loading, isAdmin, adminStatus, adminChecking, signInWithGoogle, logOut, authError } = useAuth();
+  const [copiedField, setCopiedField] = useState<'email' | 'uid' | null>(null);
+
+  const copyValue = (field: 'email' | 'uid', value: string) => {
+    if (!value) return;
+    navigator.clipboard?.writeText(value).catch(() => undefined);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField((curr) => (curr === field ? null : curr)), 1800);
+  };
 
   if (loading || (user && adminChecking)) {
     return (
       <Shell>
-        <div className="w-10 h-10 rounded-full border-2 border-[#d1ad7a]/20 border-t-[#d1ad7a] animate-spin" aria-label="Checking access" />
+        <div className="w-10 h-10 rounded-full border-2 border-[#d1ad7a]/20 border-t-[#d1ad7a] animate-spin mx-auto" aria-label="Checking access" />
       </Shell>
     );
   }
@@ -43,6 +51,30 @@ export const AdminGate: React.FC<{ children: React.ReactNode }> = ({ children })
     );
   }
 
+  if (adminStatus === 'suspended') {
+    return (
+      <Shell>
+        <img
+          src={logoIcon}
+          alt="Jonopod Properties"
+          className="w-12 h-12 object-contain mx-auto mb-6"
+        />
+        <span className="w-14 h-14 rounded-2xl border border-amber-700/25 bg-amber-50 shadow-xs flex items-center justify-center mx-auto text-amber-700">
+          <ShieldAlert className="w-6 h-6" />
+        </span>
+        <h1 className="mt-8 font-display font-light text-5xl leading-[0.95] text-[#181512]">Access suspended</h1>
+        <p className="mt-5 text-[#4A433B] max-w-md mx-auto leading-relaxed">
+          Admin access for <span className="text-[#181512] font-medium">{user.email}</span> is currently paused.
+          Contact a Super Admin to reactivate your Studio permissions.
+        </p>
+        <div className="mt-10 flex justify-center gap-3">
+          <Link to="/" className="btn-ghost"><ArrowLeft className="w-4 h-4" /> Back to site</Link>
+          <button onClick={() => logOut()} className="btn-quiet"><LogOut className="w-4 h-4" /> Switch account</button>
+        </div>
+      </Shell>
+    );
+  }
+
   if (!isAdmin) {
     return (
       <Shell>
@@ -55,12 +87,45 @@ export const AdminGate: React.FC<{ children: React.ReactNode }> = ({ children })
           <Lock className="w-6 h-6" />
         </span>
         <h1 className="mt-8 font-display font-light text-5xl leading-[0.95] text-[#181512]">Access restricted</h1>
-        <p className="mt-5 text-[#4A433B] max-w-sm mx-auto leading-relaxed">
-          <span className="text-[#181512] font-medium">{user.email}</span> is not on the admin list. Ask the owner to add your UID to the{' '}
-          <code className="text-[#9A6B3B]">admins</code> collection.
+        <p className="mt-5 text-[#4A433B] max-w-md mx-auto leading-relaxed">
+          <span className="text-[#181512] font-medium">{user.email}</span> does not have Studio admin access yet.
+          Ask a Super Admin to grant access to your Google email in <strong className="font-medium text-[#181512]">Studio → Admin Access</strong>.
         </p>
-        <code className="mt-4 inline-block text-[11px] font-mono text-[#786F63] select-all">{user.uid}</code>
-        <div className="mt-10 flex justify-center gap-3">
+
+        <div className="mt-6 max-w-sm mx-auto rounded-2xl border border-[#181512]/10 bg-[#FAF8F4] p-4 text-left space-y-2.5">
+          {user.email && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="mono-label block text-[9px]">Google Email</span>
+                <span className="text-xs font-mono text-[#181512] truncate block">{user.email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => copyValue('email', user.email || '')}
+                className="p-2 rounded-lg border border-[#181512]/10 bg-white hover:border-[#9A6B3B] text-[#5C5346] hover:text-[#181512] transition-colors cursor-pointer shrink-0"
+                title="Copy email"
+              >
+                {copiedField === 'email' ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#181512]/[0.07]">
+            <div className="min-w-0">
+              <span className="mono-label block text-[9px]">Firebase UID</span>
+              <span className="text-[11px] font-mono text-[#5C5346] truncate block select-all">{user.uid}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyValue('uid', user.uid)}
+              className="p-2 rounded-lg border border-[#181512]/10 bg-white hover:border-[#9A6B3B] text-[#5C5346] hover:text-[#181512] transition-colors cursor-pointer shrink-0"
+              title="Copy UID"
+            >
+              {copiedField === 'uid' ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-9 flex justify-center gap-3">
           <Link to="/" className="btn-ghost"><ArrowLeft className="w-4 h-4" /> Back to site</Link>
           <button onClick={() => logOut()} className="btn-quiet"><LogOut className="w-4 h-4" /> Switch account</button>
         </div>
@@ -72,13 +137,13 @@ export const AdminGate: React.FC<{ children: React.ReactNode }> = ({ children })
 };
 
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <main className="relative min-h-screen bg-[#ffffff] text-[#181512] flex items-center justify-center px-6 overflow-hidden">
+  <main className="relative min-h-screen bg-[#ffffff] text-[#181512] flex items-center justify-center px-6 py-12 overflow-hidden">
     <div className="hero-grid" aria-hidden="true" />
     <div className="grain" aria-hidden="true" />
     <span aria-hidden="true" className="text-outline absolute bottom-0 left-1/2 -translate-x-1/2 font-display text-[16vw] leading-[0.8] uppercase select-none pointer-events-none">
       Jonopod
     </span>
-    <div className="relative text-center">{children}</div>
+    <div className="relative text-center w-full max-w-xl">{children}</div>
   </main>
 );
 

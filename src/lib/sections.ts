@@ -123,6 +123,8 @@ export function hasOwnSyncableSectionContent(l: Listing, type: SyncableSectionTy
       return (
         l.nearby.some((p) => p.name.trim()) ||
         Boolean(l.location.mapEmbedUrl?.trim()) ||
+        Boolean(l.location.mapFrom?.trim()) ||
+        Boolean(l.location.mapTo?.trim()) ||
         Boolean(l.location.geo && Number.isFinite(l.location.geo.lat) && Number.isFinite(l.location.geo.lng))
       );
     case 'legal':
@@ -161,6 +163,8 @@ export function sectionHasContent(l: Listing, s: ListingSection): boolean {
       return (
         l.nearby.some((p) => p.name.trim()) ||
         isSafeHttpUrl(l.location.mapEmbedUrl) ||
+        Boolean(l.location.mapFrom?.trim()) ||
+        Boolean(l.location.mapTo?.trim()) ||
         Boolean(l.location.geo && Number.isFinite(l.location.geo.lat) && Number.isFinite(l.location.geo.lng))
       );
     case 'legal':

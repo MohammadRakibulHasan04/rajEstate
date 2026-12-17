@@ -34,8 +34,6 @@ import {
   ListingCategory,
   ListingContact,
   ListingSection,
-  NEARBY_LABELS,
-  NearbyType,
   PublishState,
   SyncableSectionType,
   TitleMode,
@@ -65,6 +63,7 @@ import {
   saveListingMapDocs,
 } from '../../lib/geo/mapStore';
 import { LocationMapField } from '../../components/manage/map/LocationMapField';
+import { LegacyLocationMapEditor } from '../../components/manage/LegacyLocationMapEditor';
 import { useOwners } from '../../lib/owners';
 import {
   applyProjectFloorSpecs,
@@ -91,7 +90,6 @@ import {
   priceLabel,
   suggestSlug,
 } from '../../lib/significance';
-import { extractEmbedSrc } from '../../lib/media';
 import { normalizeAmenities } from '../../lib/amenities';
 import {
   addCustomSection,
@@ -666,7 +664,7 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
     const builtInKeywords: Record<Exclude<BuiltInSectionType, 'video'>, string> = {
       specifications: 'additional specifications flooring kitchen fittings ceiling windows doors electrical',
       amenities: 'amenities facilities elevator lift security generator gas cctv gym pool parking rooftop সুযোগ সুবিধা',
-      location: 'location nearby map google maps embed school hospital mosque market park transit proximity',
+      location: 'location nearby map google maps embed route directions from to school hospital mosque market park transit proximity',
       legal: 'legal approvals developer rajuk land title deed freehold',
       verification: 'verification site visited seller identity documents inspection due diligence',
       progress: 'construction progress milestones timeline stages piling handover',
@@ -1030,6 +1028,8 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
             location: {
               ...prev.location,
               mapEmbedUrl: parentProject.location.mapEmbedUrl?.trim() || '',
+              mapFrom: parentProject.location.mapFrom?.trim() || '',
+              mapTo: parentProject.location.mapTo?.trim() || '',
               ...(parentProject.location.geo ? { geo: { ...parentProject.location.geo } } : {}),
             },
             nearby: parentProject.nearby.filter((p) => p.name.trim()).map((p) => ({ ...p })),
@@ -1113,57 +1113,14 @@ export const ListingEditor: React.FC<EditorProps> = ({ id }) => {
       case 'location': {
         const gisActive = isGisMapEnabled();
         const legacyFields = (
-          <div className="space-y-6">
-            <Field label="Google Maps Embed Link (Legacy Fallback)" htmlFor="map-embed" hint="Used only when GIS Map is not configured or switched back to legacy mode.">
-              <TextInput
-                id="map-embed"
-                value={form.location.mapEmbedUrl}
-                placeholder="https://www.google.com/maps/embed?pb=…"
-                onChange={(v) => updateLocation({ mapEmbedUrl: extractEmbedSrc(v) })}
-              />
-            </Field>
-            <div>
-              <span className="mono-label block mb-3">
-                Nearby Places {gisActive && mapDraft?.enabled ? '(Auto-synced from GIS Map for SEO & Fallback)' : ''}
-              </span>
-              <Repeater
-                idPrefix="nearby"
-                items={form.nearby}
-                onChange={(nearby) => update('nearby', nearby)}
-                create={() => ({ name: '', type: 'school' as NearbyType, minutes: 5, mode: 'drive' as const })}
-                addLabel="Add Place"
-                empty="No nearby places yet. Add schools, hospitals, mosques, markets or transit."
-                max={20}
-                render={(place, setPlace) => (
-                  <div className="grid sm:grid-cols-[1.6fr_1fr_110px_100px] gap-3 items-center">
-                    <TextInput className="!py-2 !text-xs" placeholder="Name (e.g. Evercare Hospital)" value={place.name} onChange={(name) => setPlace({ name })} aria-label="Place name" maxLength={80} />
-                    <select className="lux-select !py-2 !text-xs" value={place.type} onChange={(e) => setPlace({ type: e.target.value as NearbyType })} aria-label="Place type">
-                      {Object.entries(NEARBY_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex items-center gap-1.5">
-                      <NumberInput
-                        className="!py-2 !text-xs !px-2"
-                        min={1}
-                        max={120}
-                        value={place.minutes}
-                        onChange={(m) => setPlace({ minutes: Math.min(120, Math.max(1, m || 1)) })}
-                        aria-label="Minutes"
-                      />
-                      <span className="text-[10px] font-mono text-[#786F63]">MIN</span>
-                    </div>
-                    <select className="lux-select !py-2 !text-xs" value={place.mode} onChange={(e) => setPlace({ mode: e.target.value as 'walk' | 'drive' })} aria-label="Travel mode">
-                      <option value="walk">Walk</option>
-                      <option value="drive">Drive</option>
-                    </select>
-                  </div>
-                )}
-              />
-            </div>
-          </div>
+          <LegacyLocationMapEditor
+            location={form.location}
+            nearby={form.nearby}
+            gisSyncedNote={Boolean(gisActive && mapDraft?.enabled)}
+            onUpdateLocation={updateLocation}
+            onChangeNearby={(nearby) => update('nearby', nearby)}
+            onToast={toast}
+          />
         );
 
         return (

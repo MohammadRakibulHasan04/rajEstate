@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -27,6 +27,8 @@ import {
   UserRound,
   Users,
   Loader2,
+  ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 import {
   useAllListings,
@@ -39,6 +41,7 @@ import {
   deleteInquiry,
 } from '../../lib/listings';
 import { deleteOwner, useOwners } from '../../lib/owners';
+import { useAdmins } from '../../lib/admins';
 import { SEED_LISTINGS } from '../../data/seedListings';
 import { validateListing } from '../../lib/listingValidation';
 import { displayTitle, hasCustomName, isPriceAsTitle, priceLabel } from '../../lib/significance';
@@ -49,25 +52,66 @@ import { linkedUnit, resolveOwnerListings, withLinkedUnits, withParent } from '.
 import { formatDuplicateSuccessMessage } from '../../lib/listingCopy';
 import { useAuth } from '../../context/AuthContext';
 import { Link, navigate } from '../../lib/router';
+import { ADMIN_ROLE_META, ROOT_ADMIN_EMAILS } from '../../types/admin';
 import { CATEGORY_LABELS, Listing, PublishState } from '../../types/listing';
 import { Owner, OWNER_TYPE_LABELS } from '../../types/owner';
 import { TourInquiry } from '../../types/property';
 import { OwnerAvatar } from '../../components/owner/OwnerAvatar';
+import { AdminManagementTab } from '../../components/manage/AdminManagementTab';
 import { useToasts, errorText } from '../../components/manage/feedback';
 import logoImg from '../../assets/logo.webp';
 
+type DashboardTab = 'listings' | 'owners' | 'inquiries' | 'admins';
+
 export const ManageDashboard: React.FC = () => {
-  const { user, logOut } = useAuth();
-  const { listings, loading, error } = useAllListings(true);
-  const { owners, ownersById, loading: ownersLoading, error: ownersError } = useOwners(true);
-  const { items: inquiries, loading: inqLoading } = useInquiries(true);
+  const { user, logOut, adminPermissions, canManageAdmins, isRootOwner, adminRole } = useAuth();
+  const canListings = adminPermissions.listings;
+  const canOwners = adminPermissions.owners;
+  const canInquiries = adminPermissions.inquiries;
+
+  const { listings, loading, error } = useAllListings(canListings);
+  const { owners, ownersById, loading: ownersLoading, error: ownersError } = useOwners(canOwners || canListings);
+  const { items: inquiries, loading: inqLoading } = useInquiries(canInquiries);
+  const { admins: teamAdmins } = useAdmins(true);
   const { push: toast, dismiss: dismissToast, view: toastView } = useToasts();
 
-  const [activeTab, setActiveTab] = useState<'listings' | 'owners' | 'inquiries'>(() => {
+  const firstAllowedTab: DashboardTab = canListings
+    ? 'listings'
+    : canOwners
+      ? 'owners'
+      : canInquiries
+        ? 'inquiries'
+        : 'admins';
+
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
-    if (q === 'owners' || q === 'inquiries') return q;
-    return 'listings';
+    if (q === 'admins') return 'admins';
+    if (q === 'owners' && canOwners) return 'owners';
+    if (q === 'inquiries' && canInquiries) return 'inquiries';
+    if (q === 'listings' && canListings) return 'listings';
+    return firstAllowedTab;
   });
+  const [openGrantSignal, setOpenGrantSignal] = useState(0);
+
+  // Keep activeTab valid if permissions change in real time
+  useEffect(() => {
+    if (activeTab === 'listings' && !canListings) setActiveTab(firstAllowedTab);
+    else if (activeTab === 'owners' && !canOwners) setActiveTab(firstAllowedTab);
+    else if (activeTab === 'inquiries' && !canInquiries) setActiveTab(firstAllowedTab);
+  }, [activeTab, canListings, canOwners, canInquiries, firstAllowedTab]);
+
+  const selectTab = (tab: DashboardTab) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tab === firstAllowedTab) url.searchParams.delete('tab');
+      else url.searchParams.set('tab', tab);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  };
+
+  const activeAdminsCount =
+    ROOT_ADMIN_EMAILS.length + teamAdmins.filter((a) => a.status === 'active').length;
   const [search, setSearch] = useState('');
   const [ownerSearch, setOwnerSearch] = useState('');
   const [ownerTypeFilter, setOwnerTypeFilter] = useState<'all' | 'company' | 'individual'>('all');
@@ -310,6 +354,10 @@ export const ManageDashboard: React.FC = () => {
             </Link>
             <div className="h-4 w-px bg-[#181512]/12 hidden sm:block" />
             <div className="flex items-center gap-3">
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#9A6B3B]/35 bg-[#FAF6EE] text-[10px] font-mono uppercase tracking-wider text-[#684724]">
+                <ShieldCheck className="w-3 h-3 text-[#9A6B3B]" />
+                {isRootOwner ? 'Primary Owner' : adminRole ? ADMIN_ROLE_META[adminRole].shortLabel : 'Admin'}
+              </span>
               <span className="text-xs font-mono text-[#5C5346] hidden md:inline">
                 {user?.email}
               </span>
@@ -334,8 +382,8 @@ export const ManageDashboard: React.FC = () => {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
-            {!loading && missingSeedCount > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {canListings && !loading && missingSeedCount > 0 && (
               <button
                 type="button"
                 onClick={handleSeed}
@@ -347,105 +395,145 @@ export const ManageDashboard: React.FC = () => {
               </button>
             )}
 
-            <Link
-              to="/manage/owners/new"
-              id="new-owner-btn"
-              className={activeTab === 'owners' ? 'btn-gold !py-3 !px-6' : 'btn-quiet !py-3 !px-5'}
-            >
-              <Plus className="w-4 h-4" /> New Owner
-            </Link>
+            {activeTab === 'admins' && canManageAdmins && (
+              <button
+                type="button"
+                id="grant-admin-top-btn"
+                onClick={() => setOpenGrantSignal((n) => n + 1)}
+                className="btn-gold !py-3 !px-6"
+              >
+                <UserPlus className="w-4 h-4" /> Grant Admin
+              </button>
+            )}
 
-            <Link
-              to="/manage/new"
-              id="new-listing-btn"
-              className={activeTab === 'owners' ? 'btn-quiet !py-3 !px-5' : 'btn-gold !py-3 !px-6'}
-            >
-              <Plus className="w-4 h-4" /> New Residence
-            </Link>
+            {canOwners && (
+              <Link
+                to="/manage/owners/new"
+                id="new-owner-btn"
+                className={activeTab === 'owners' ? 'btn-gold !py-3 !px-6' : 'btn-quiet !py-3 !px-5'}
+              >
+                <Plus className="w-4 h-4" /> New Owner
+              </Link>
+            )}
+
+            {canListings && (
+              <Link
+                to="/manage/new"
+                id="new-listing-btn"
+                className={activeTab === 'owners' || activeTab === 'admins' ? 'btn-quiet !py-3 !px-5' : 'btn-gold !py-3 !px-6'}
+              >
+                <Plus className="w-4 h-4" /> New Residence
+              </Link>
+            )}
           </div>
         </div>
 
         {/* Statistical Metrics Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <div className="panel p-6">
-            <span className="mono-label block text-[#786F63] mb-2">Live Residences</span>
-            <div className="font-display font-light text-4xl text-[#181512]">{publishedCount}</div>
-            <span className="text-[11px] font-mono text-emerald-700 mt-2 block">
-              Visible on public showcase
-            </span>
-          </div>
+          {canListings && (
+            <>
+              <div className="panel p-6">
+                <span className="mono-label block text-[#786F63] mb-2">Live Residences</span>
+                <div className="font-display font-light text-4xl text-[#181512]">{publishedCount}</div>
+                <span className="text-[11px] font-mono text-emerald-700 mt-2 block">
+                  Visible on public showcase
+                </span>
+              </div>
 
-          <div className="panel p-6">
-            <span className="mono-label block text-[#786F63] mb-2">Draft Blueprints</span>
-            <div className="font-display font-light text-4xl text-amber-700">{draftCount}</div>
-            <span className="text-[11px] font-mono text-[#786F63] mt-2 block">
-              {archivedCount > 0 ? `${archivedCount} archived in vault` : 'In curation or review'}
-            </span>
-          </div>
+              <div className="panel p-6">
+                <span className="mono-label block text-[#786F63] mb-2">Draft Blueprints</span>
+                <div className="font-display font-light text-4xl text-amber-700">{draftCount}</div>
+                <span className="text-[11px] font-mono text-[#786F63] mt-2 block">
+                  {archivedCount > 0 ? `${archivedCount} archived in vault` : 'In curation or review'}
+                </span>
+              </div>
 
-          <div className="panel p-6">
-            <span className="mono-label block text-[#786F63] mb-2">Multi-Unit Projects</span>
-            <div className="font-display font-light text-4xl text-[#9A6B3B]">{projectCount}</div>
-            <span className="text-[11px] font-mono text-[#5C5346] mt-2 block">
-              {availableUnits} total units available
-            </span>
-          </div>
+              <div className="panel p-6">
+                <span className="mono-label block text-[#786F63] mb-2">Multi-Unit Projects</span>
+                <div className="font-display font-light text-4xl text-[#9A6B3B]">{projectCount}</div>
+                <span className="text-[11px] font-mono text-[#5C5346] mt-2 block">
+                  {availableUnits} total units available
+                </span>
+              </div>
+            </>
+          )}
 
-          <div className="panel p-6">
-            <span className="mono-label block text-[#786F63] mb-2">Owners &amp; Developers</span>
-            <div className="font-display font-light text-4xl text-[#684724]">{owners.length}</div>
-            <span className="text-[11px] font-mono text-[#5C5346] mt-2 block">
-              {companyOwnersCount} companies · {individualOwnersCount} individuals
-            </span>
-          </div>
+          {canOwners && (
+            <div className="panel p-6">
+              <span className="mono-label block text-[#786F63] mb-2">Owners &amp; Developers</span>
+              <div className="font-display font-light text-4xl text-[#684724]">{owners.length}</div>
+              <span className="text-[11px] font-mono text-[#5C5346] mt-2 block">
+                {companyOwnersCount} companies · {individualOwnersCount} individuals
+              </span>
+            </div>
+          )}
 
-          <div className="panel p-6 col-span-2 lg:col-span-1">
-            <span className="mono-label block text-[#786F63] mb-2">Client Inquiries</span>
-            <div className="font-display font-light text-4xl text-sky-700">{inquiries.length}</div>
-            <span className="text-[11px] font-mono text-amber-700 mt-2 block">
-              {pendingInquiries} awaiting response
-            </span>
-          </div>
+          {canInquiries && (
+            <div className={`panel p-6 ${canListings && canOwners ? 'col-span-2 lg:col-span-1' : ''}`}>
+              <span className="mono-label block text-[#786F63] mb-2">Client Inquiries</span>
+              <div className="font-display font-light text-4xl text-sky-700">{inquiries.length}</div>
+              <span className="text-[11px] font-mono text-amber-700 mt-2 block">
+                {pendingInquiries} awaiting response
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Navigation Tabs */}
         <div className="flex border-b border-[#181512]/[0.08] gap-8 overflow-x-auto">
+          {canListings && (
+            <button
+              onClick={() => selectTab('listings')}
+              className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'listings'
+                  ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
+                  : 'text-[#6E6559] hover:text-[#181512]'
+                }`}
+            >
+              All Residences ({listings.length})
+            </button>
+          )}
+          {canOwners && (
+            <button
+              onClick={() => selectTab('owners')}
+              className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'owners'
+                  ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
+                  : 'text-[#6E6559] hover:text-[#181512]'
+                }`}
+            >
+              Owners ({owners.length})
+            </button>
+          )}
+          {canInquiries && (
+            <button
+              onClick={() => selectTab('inquiries')}
+              className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'inquiries'
+                  ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
+                  : 'text-[#6E6559] hover:text-[#181512]'
+                }`}
+            >
+              <span>Inquiries Inbox</span>
+              {pendingInquiries > 0 && (
+                <span className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {pendingInquiries}
+                </span>
+              )}
+            </button>
+          )}
           <button
-            onClick={() => setActiveTab('listings')}
-            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'listings'
+            id="admin-access-tab"
+            onClick={() => selectTab('admins')}
+            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'admins'
                 ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
                 : 'text-[#6E6559] hover:text-[#181512]'
               }`}
           >
-            All Residences ({listings.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('owners')}
-            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer whitespace-nowrap ${activeTab === 'owners'
-                ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
-                : 'text-[#6E6559] hover:text-[#181512]'
-              }`}
-          >
-            Owners ({owners.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('inquiries')}
-            className={`pb-4 text-xs font-mono uppercase tracking-widest relative cursor-pointer flex items-center gap-2 whitespace-nowrap ${activeTab === 'inquiries'
-                ? 'text-[#181512] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#9A6B3B]'
-                : 'text-[#6E6559] hover:text-[#181512]'
-              }`}
-          >
-            <span>Inquiries Inbox</span>
-            {pendingInquiries > 0 && (
-              <span className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center">
-                {pendingInquiries}
-              </span>
-            )}
+            <ShieldCheck className="w-3.5 h-3.5 text-[#9A6B3B]" />
+            <span>Admin Access ({activeAdminsCount})</span>
           </button>
         </div>
 
         {/* TAB 1: LISTINGS */}
-        {activeTab === 'listings' && (
+        {activeTab === 'listings' && canListings && (
           <div className="space-y-6">
             {/* Filter & Search Bar */}
             <div className="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
@@ -589,7 +677,7 @@ export const ManageDashboard: React.FC = () => {
                             )}
                             {linkedOwner && (
                               <Link
-                                to={`/manage/owners/edit/${linkedOwner.id}`}
+                                to={canOwners ? `/manage/owners/edit/${linkedOwner.id}` : `/owner/${linkedOwner.slug}`}
                                 className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full border border-[#181512]/12 bg-[#FAF7F2] text-[10.5px] font-medium text-[#3D362E] hover:border-[#9A6B3B] hover:text-[#855B30] transition-colors"
                                 title={`Linked ${OWNER_TYPE_LABELS[linkedOwner.type]}`}
                               >
@@ -735,7 +823,7 @@ export const ManageDashboard: React.FC = () => {
         )}
 
         {/* TAB 2: OWNERS */}
-        {activeTab === 'owners' && (
+        {activeTab === 'owners' && canOwners && (
           <div className="space-y-6">
             {ownersError && /permission|insufficient/i.test(ownersError) && (
               <div role="alert" className="rounded-2xl border border-amber-600/40 bg-amber-50 p-5 text-sm text-amber-950 space-y-1.5">
@@ -854,12 +942,14 @@ export const ManageDashboard: React.FC = () => {
                             <span className="text-[#181512] font-medium">
                               {stats.total} {stats.total === 1 ? 'Property' : 'Properties'} ({stats.live} Live)
                             </span>
-                            <Link
-                              to={`/manage/new?owner=${owner.id}`}
-                              className="text-[#9A6B3B] hover:text-[#684724] underline underline-offset-4"
-                            >
-                              + Add Property
-                            </Link>
+                            {canListings && (
+                              <Link
+                                to={`/manage/new?owner=${owner.id}`}
+                                className="text-[#9A6B3B] hover:text-[#684724] underline underline-offset-4"
+                              >
+                                + Add Property
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -899,7 +989,7 @@ export const ManageDashboard: React.FC = () => {
         )}
 
         {/* TAB 3: INQUIRIES INBOX */}
-        {activeTab === 'inquiries' && (
+        {activeTab === 'inquiries' && canInquiries && (
           <div className="space-y-6">
             {inqLoading ? (
               <div className="panel p-10 skeleton h-48" />
@@ -1039,6 +1129,11 @@ export const ManageDashboard: React.FC = () => {
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB 4: ADMIN ACCESS MANAGEMENT */}
+        {activeTab === 'admins' && (
+          <AdminManagementTab toast={toast} openGrantSignal={openGrantSignal} />
         )}
       </main>
 

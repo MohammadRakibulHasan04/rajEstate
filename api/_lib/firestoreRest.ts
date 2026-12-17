@@ -224,6 +224,8 @@ function normalizeListingDoc(id: string, raw: Record<string, unknown>, fallbackT
       city: str(rawLoc.city) || 'Rajshahi',
       address: str(rawLoc.address),
       ...(str(rawLoc.mapEmbedUrl) ? { mapEmbedUrl: str(rawLoc.mapEmbedUrl) } : {}),
+      ...(str(rawLoc.mapFrom) ? { mapFrom: str(rawLoc.mapFrom) } : {}),
+      ...(str(rawLoc.mapTo) ? { mapTo: str(rawLoc.mapTo) } : {}),
       ...(rawLoc.geo &&
       typeof rawLoc.geo === 'object' &&
       typeof (rawLoc.geo as { lat?: unknown }).lat === 'number' &&

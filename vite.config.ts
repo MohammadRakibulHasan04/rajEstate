@@ -154,7 +154,12 @@ function geoDevApiPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const urlStr = req.url || '';
         const pathname = urlStr.split('?')[0];
-        if (pathname !== '/api/geo/route' && pathname !== '/api/geo/pois' && pathname !== '/api/geo/geocode') {
+        if (
+          pathname !== '/api/geo/route' &&
+          pathname !== '/api/geo/pois' &&
+          pathname !== '/api/geo/geocode' &&
+          pathname !== '/api/maps/resolve'
+        ) {
           return next();
         }
         try {

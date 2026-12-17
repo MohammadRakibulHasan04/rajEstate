@@ -292,6 +292,8 @@ export function prepareDuplicateListing(source: Listing, options: PrepareDuplica
 
   const { areaBn: _dropAreaBn, ...rawLoc } = working.location || { area: '', city: 'Dhaka', address: '' };
   const mapEmbedUrl = rawLoc.mapEmbedUrl?.trim() || undefined;
+  const mapFrom = rawLoc.mapFrom?.trim() || undefined;
+  const mapTo = rawLoc.mapTo?.trim() || undefined;
 
   const rawContact = working.contact || { phone: '' };
   const contact = {
@@ -357,6 +359,8 @@ export function prepareDuplicateListing(source: Listing, options: PrepareDuplica
       city: (rawLoc.city || '').trim(),
       address: (rawLoc.address || '').trim(),
       ...(mapEmbedUrl ? { mapEmbedUrl } : {}),
+      ...(mapFrom ? { mapFrom } : {}),
+      ...(mapTo ? { mapTo } : {}),
       ...(rawLoc.geo &&
       typeof rawLoc.geo.lat === 'number' &&
       typeof rawLoc.geo.lng === 'number' &&

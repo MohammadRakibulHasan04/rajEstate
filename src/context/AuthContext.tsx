@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   lazySubscribe,
   loadFirebase,
@@ -7,16 +7,66 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
+import {
+  adminFromDoc,
+  isRootAdminEmail,
+  isValidAdminEmail,
+  normalizeAdminEmail,
+  resolveEffectivePermissions,
+} from '../lib/admins';
+import {
+  ALL_ADMIN_PERMISSIONS,
+  NO_ADMIN_PERMISSIONS,
+  ROOT_ADMIN_EMAILS,
+  type AdminPermissions,
+  type AdminRecord,
+  type AdminRole,
+} from '../types/admin';
 import { TourInquiry } from '../types/property';
 
-/** Client-side allowlist; must mirror isAdmin() in firestore.rules. */
-export const ADMIN_EMAILS = ['business.rifat04@gmail.com'];
+/** Client-side root owner allowlist; must mirror isRootOwner() in firestore.rules. */
+export const ADMIN_EMAILS: string[] = [...ROOT_ADMIN_EMAILS];
+
+export type AdminAccessStatus = 'active' | 'suspended' | 'none';
+
+interface AdminAccessState {
+  isAdmin: boolean;
+  adminRole: AdminRole | null;
+  adminStatus: AdminAccessStatus;
+  isRootOwner: boolean;
+  isSuperAdmin: boolean;
+  adminPermissions: AdminPermissions;
+}
+
+const NO_ADMIN_ACCESS: AdminAccessState = {
+  isAdmin: false,
+  adminRole: null,
+  adminStatus: 'none',
+  isRootOwner: false,
+  isSuperAdmin: false,
+  adminPermissions: { ...NO_ADMIN_PERMISSIONS },
+};
+
+const ROOT_ADMIN_ACCESS: AdminAccessState = {
+  isAdmin: true,
+  adminRole: 'super_admin',
+  adminStatus: 'active',
+  isRootOwner: true,
+  isSuperAdmin: true,
+  adminPermissions: { ...ALL_ADMIN_PERMISSIONS },
+};
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   isAdmin: boolean;
   adminChecking: boolean;
+  adminRole: AdminRole | null;
+  adminStatus: AdminAccessStatus;
+  isRootOwner: boolean;
+  isSuperAdmin: boolean;
+  canManageAdmins: boolean;
+  adminPermissions: AdminPermissions;
   savedPropertyIds: string[];
   signInWithGoogle: () => Promise<void>;
   logOut: () => Promise<void>;
@@ -42,8 +92,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   });
   const [authError, setAuthError] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminAccess, setAdminAccess] = useState<AdminAccessState>(NO_ADMIN_ACCESS);
   const [adminChecking, setAdminChecking] = useState(true);
+  const syncedAdminKeyRef = useRef<string | null>(null);
 
   // Keep saved properties synced across browser tabs via localStorage
   useEffect(() => {
@@ -61,33 +112,165 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  // Real-time admin RBAC resolution (root owner, custom claim, email doc, or legacy UID doc)
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      setIsAdmin(false);
+      syncedAdminKeyRef.current = null;
+      setAdminAccess(NO_ADMIN_ACCESS);
       setAdminChecking(false);
       return;
     }
-    if (user.email && ADMIN_EMAILS.includes(user.email)) {
-      setIsAdmin(true);
+
+    if (user.email && isRootAdminEmail(user.email)) {
+      setAdminAccess(ROOT_ADMIN_ACCESS);
       setAdminChecking(false);
       return;
     }
+
     setAdminChecking(true);
     let cancelled = false;
-    loadFirebaseWhenIdle()
-      .then((fb) => fb.getDoc(fb.doc(fb.db, 'admins', user.uid)))
-      .then((snap) => {
-        if (!cancelled) setIsAdmin(snap.exists());
+    let unsubEmail: (() => void) | null = null;
+    let unsubUid: (() => void) | null = null;
+
+    const emailLower = normalizeAdminEmail(user.email);
+    const canCheckEmail = Boolean(user.emailVerified && isValidAdminEmail(emailLower));
+
+    let customClaimResolved = false;
+    let hasCustomAdminClaim = false;
+    let emailResolved = !canCheckEmail;
+    let uidResolved = false;
+    let emailRecord: AdminRecord | null = null;
+    let uidRecord: AdminRecord | null = null;
+
+    const urgent = typeof window !== 'undefined' && window.location.pathname.startsWith('/manage');
+    const loader = urgent ? loadFirebase() : loadFirebaseWhenIdle();
+
+    loader
+      .then((fb) => {
+        if (cancelled) return;
+
+        const recompute = () => {
+          if (cancelled) return;
+
+          if (hasCustomAdminClaim) {
+            setAdminAccess(ROOT_ADMIN_ACCESS);
+            setAdminChecking(false);
+            return;
+          }
+
+          // Authoritative priority matches firestore.rules: email-keyed doc first, then UID doc.
+          const activeRecord = emailRecord ?? uidRecord;
+
+          if (activeRecord) {
+            if (activeRecord.status === 'active') {
+              const permissions = resolveEffectivePermissions(activeRecord, false);
+              setAdminAccess({
+                isAdmin: true,
+                adminRole: activeRecord.role,
+                adminStatus: 'active',
+                isRootOwner: false,
+                isSuperAdmin: activeRecord.role === 'super_admin',
+                adminPermissions: permissions,
+              });
+              setAdminChecking(false);
+
+              // Auto-link UID, photoURL, and lastSignInAt once per session on the user's own admin doc
+              const syncKey = `${user.uid}:${activeRecord.id}`;
+              if (syncedAdminKeyRef.current !== syncKey) {
+                syncedAdminKeyRef.current = syncKey;
+                const patch: Record<string, string> = {
+                  uid: user.uid,
+                  lastSignInAt: new Date().toISOString(),
+                };
+                if (user.photoURL) {
+                  patch.photoURL = user.photoURL.slice(0, 500);
+                }
+                fb.updateDoc(fb.doc(fb.db, 'admins', activeRecord.id), patch).catch(() => {
+                  // Non-critical if legacy Firestore rules haven't been published yet
+                });
+              }
+            } else {
+              setAdminAccess({
+                isAdmin: false,
+                adminRole: null,
+                adminStatus: 'suspended',
+                isRootOwner: false,
+                isSuperAdmin: false,
+                adminPermissions: { ...NO_ADMIN_PERMISSIONS },
+              });
+              setAdminChecking(false);
+            }
+            return;
+          }
+
+          if (customClaimResolved && emailResolved && uidResolved) {
+            setAdminAccess(NO_ADMIN_ACCESS);
+            setAdminChecking(false);
+          }
+        };
+
+        // Check Firebase Auth custom claims (`admin === true`)
+        user
+          .getIdTokenResult()
+          .then((res) => {
+            hasCustomAdminClaim = res.claims?.admin === true;
+          })
+          .catch(() => {
+            hasCustomAdminClaim = false;
+          })
+          .finally(() => {
+            customClaimResolved = true;
+            recompute();
+          });
+
+        // Subscribe to /admins/{emailLower} (primary email-based grant)
+        if (canCheckEmail) {
+          unsubEmail = fb.onSnapshot(
+            fb.doc(fb.db, 'admins', emailLower),
+            (snap) => {
+              emailResolved = true;
+              emailRecord = snap.exists()
+                ? adminFromDoc(snap.id, snap.data() as Record<string, unknown>)
+                : null;
+              recompute();
+            },
+            () => {
+              emailResolved = true;
+              emailRecord = null;
+              recompute();
+            }
+          );
+        }
+
+        // Subscribe to /admins/{uid} (legacy / UID-based grant)
+        unsubUid = fb.onSnapshot(
+          fb.doc(fb.db, 'admins', user.uid),
+          (snap) => {
+            uidResolved = true;
+            uidRecord = snap.exists()
+              ? adminFromDoc(snap.id, snap.data() as Record<string, unknown>)
+              : null;
+            recompute();
+          },
+          () => {
+            uidResolved = true;
+            uidRecord = null;
+            recompute();
+          }
+        );
       })
       .catch(() => {
-        if (!cancelled) setIsAdmin(false);
-      })
-      .finally(() => {
-        if (!cancelled) setAdminChecking(false);
+        if (!cancelled) {
+          setAdminAccess(NO_ADMIN_ACCESS);
+          setAdminChecking(false);
+        }
       });
+
     return () => {
       cancelled = true;
+      unsubEmail?.();
+      unsubUid?.();
     };
   }, [user, loading]);
 
@@ -107,7 +290,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           displayName: (currentUser.displayName || 'Architectural Patron').trim().slice(0, 128),
           updatedAt: new Date().toISOString(),
         };
-        if (currentUser.email && ADMIN_EMAILS.includes(currentUser.email)) {
+        if (currentUser.photoURL) {
+          profile.photoURL = currentUser.photoURL.slice(0, 500);
+        }
+        if (currentUser.email && isRootAdminEmail(currentUser.email)) {
           profile.role = 'admin';
         }
         fb.setDoc(userRef, profile, { merge: true }).catch((err) => {
@@ -204,8 +390,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         loading,
-        isAdmin,
+        isAdmin: adminAccess.isAdmin,
         adminChecking,
+        adminRole: adminAccess.adminRole,
+        adminStatus: adminAccess.adminStatus,
+        isRootOwner: adminAccess.isRootOwner,
+        isSuperAdmin: adminAccess.isSuperAdmin,
+        canManageAdmins: adminAccess.isSuperAdmin,
+        adminPermissions: adminAccess.adminPermissions,
         savedPropertyIds,
         signInWithGoogle,
         logOut,
