@@ -607,8 +607,7 @@ function htmlShell(opts: {
       <header class="site-bar">
         <a class="brand" href="/">${escapeHtml(BRAND.name)} · ${escapeHtml(BRAND.nameBn)}</a>
         <nav aria-label="Site links">
-          <a href="/#showcase">Properties</a> &middot;
-          <a href="/#market-guide">Rajshahi Guide</a> &middot;
+          <a href="/properties">Properties</a> &middot;
           <a href="/#contact">Contact</a>
         </nav>
       </header>

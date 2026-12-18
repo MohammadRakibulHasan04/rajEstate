@@ -233,12 +233,11 @@ export function buildRobotsTxt(siteOrigin?: string): string {
   return lines.join('\n');
 }
 
-/** Build a clean, accurate Organization / RealEstateAgent + WebSite + FAQPage JSON-LD graph. */
+/** Build a clean, accurate Organization / RealEstateAgent + WebSite JSON-LD graph. */
 export function buildHomeJsonLdGraph(siteOrigin?: string) {
   const base = siteOrigin ? siteOrigin.replace(/\/+$/, '') : '';
   const orgId = base ? `${base}/#organization` : '#organization';
   const websiteId = base ? `${base}/#website` : '#website';
-  const faqId = base ? `${base}/#faq` : '#faq';
 
   const organization: Record<string, unknown> = {
     '@type': ['RealEstateAgent', 'Organization'],
@@ -314,22 +313,8 @@ export function buildHomeJsonLdGraph(siteOrigin?: string) {
     publisher: { '@id': orgId },
   };
 
-  const faqPage: Record<string, unknown> = {
-    '@type': 'FAQPage',
-    '@id': faqId,
-    ...(base ? { url: `${base}/#market-guide` } : {}),
-    mainEntity: MARKET_FAQS.map((item) => ({
-      '@type': 'Question',
-      name: item.question,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: item.answer,
-      },
-    })),
-  };
-
   return {
     '@context': 'https://schema.org',
-    '@graph': [organization, website, faqPage],
+    '@graph': [organization, website],
   };
 }
