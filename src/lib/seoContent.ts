@@ -20,6 +20,8 @@ export const BRAND = {
   philosophyEn: 'Transparency and documented process — keeping property information, pricing, and steps clear.',
   philosophyBn: 'আমরা তথ্য, মূল্য ও প্রক্রিয়া, সবকিছু পরিষ্কার রাখার চেষ্টা করি, যাতে কোনো ধাপে আপনাকে অন্ধকারে থাকতে না হয়।',
   email: 'info@jonopodproperties.com',
+  phone: '+8801779127520',
+  whatsapp: '01581974033',
   primaryCity: 'Rajshahi',
   primaryRegion: 'Rajshahi Division',
   country: 'Bangladesh',
@@ -294,6 +296,7 @@ export function buildHomeJsonLdGraph(siteOrigin?: string) {
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'sales',
+      telephone: BRAND.phone,
       email: BRAND.email,
       areaServed: 'BD',
       availableLanguage: ['English', 'Bengali'],

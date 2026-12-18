@@ -8,7 +8,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { isValidEmail, isValidPhone } from '../../lib/contact';
+import { isValidEmail, isValidPhone, SITE_CONTACT, telHref, waHref } from '../../lib/contact';
 import { ArchitecturalGraphLayer } from './ArchitecturalGraphLayer';
 
 export type ContactIntent = 'sell' | 'buy' | 'general';
@@ -181,7 +181,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
               <a
-                href="tel:+8801XXXXXXXXX"
+                href={telHref(SITE_CONTACT.phone)}
                 className="group rounded-2xl border border-[#181512]/10 bg-[#ffffff] p-4 sm:p-5 hover:border-[#9A6B3B]/60 transition-all duration-300 shadow-2xs flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -193,7 +193,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
                       Phone
                     </div>
                     <div className="text-xs font-mono text-[#6E6559] mt-0.5">
-                      +880 1XXX-XXXXXX
+                      {SITE_CONTACT.phone}
                     </div>
                   </div>
                 </div>
@@ -201,7 +201,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
               </a>
 
               <a
-                href="https://wa.me/8801XXXXXXXXX"
+                href={waHref(SITE_CONTACT.whatsapp)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group rounded-2xl border border-[#181512]/10 bg-[#ffffff] p-4 sm:p-5 hover:border-[#9A6B3B]/60 transition-all duration-300 shadow-2xs flex items-center justify-between gap-4"
@@ -215,7 +215,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ initialIntent = 
                       WhatsApp
                     </div>
                     <div className="text-xs font-mono text-[#6E6559] mt-0.5">
-                      +880 1XXX-XXXXXX
+                      {SITE_CONTACT.whatsapp}
                     </div>
                   </div>
                 </div>

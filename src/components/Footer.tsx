@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from '../lib/router';
+import { SITE_CONTACT, telHref, waHref } from '../lib/contact';
 import logoImg from '../assets/logo.webp';
 import footerImg from '../assets/footer.webp';
 
@@ -69,9 +70,9 @@ export const Footer: React.FC<FooterProps> = ({ className = '' }) => {
 
             {/* Phone Button */}
             <a
-              href="tel:+8801XXXXXXXXX"
+              href={telHref(SITE_CONTACT.phone)}
               aria-label="Phone"
-              title="Phone"
+              title={SITE_CONTACT.phone}
               className="group w-11 h-11 rounded-full border border-[#181512]/15 bg-white/85 backdrop-blur-md flex items-center justify-center text-[#181512] hover:bg-[#9A6B3B] hover:border-[#9A6B3B] hover:text-white transition-all duration-300 shadow-xs"
             >
               <svg
@@ -88,11 +89,11 @@ export const Footer: React.FC<FooterProps> = ({ className = '' }) => {
 
             {/* WhatsApp Button */}
             <a
-              href="https://wa.me/+8801581974033"
+              href={waHref(SITE_CONTACT.whatsapp)}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="WhatsApp"
-              title="WhatsApp"
+              title={`WhatsApp: ${SITE_CONTACT.whatsapp}`}
               className="group w-11 h-11 rounded-full border border-[#181512]/15 bg-white/85 backdrop-blur-md flex items-center justify-center text-[#181512] hover:bg-[#9A6B3B] hover:border-[#9A6B3B] hover:text-white transition-all duration-300 shadow-xs"
             >
               <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">

@@ -3,6 +3,12 @@
 ------------------------------------------------------------------- */
 import { ListingContact } from '../types/listing';
 
+export const SITE_CONTACT = {
+  phone: '+8801779127520',
+  whatsapp: '01581974033',
+  email: 'info@jonopodproperties.com',
+} as const;
+
 const digits = (v: string) => v.replace(/\D/g, '');
 
 /** 10–15 digits, optionally starting with "+", allowing spaces, dashes and brackets. */
